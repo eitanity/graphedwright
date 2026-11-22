@@ -1,9 +1,9 @@
 # `make ci` runs the every-push checks. The workflows call these targets.
 # Tool versions are pinned here.
 
-GOLANGCI_LINT_VERSION := v2.14.0
-GOIMPORTS_VERSION     := v0.52.0
-GOVULNCHECK_VERSION   := v1.9.0
+GOLANGCI_LINT_VERSION := v2.15.0
+GOIMPORTS_VERSION     := v0.53.0
+GOVULNCHECK_VERSION   := v1.10.0
 TINYGO_VERSION        := 0.44.0
 WAZERO_VERSION        := v1.12.0
 BIN                   := $(abspath bin)
