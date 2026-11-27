@@ -337,7 +337,8 @@ func main() {
   `Grid`, `NoPatch`, `NoExpand`, `NoFullText`, `IDPrefix` (the
   renderer's own IDs; give each editor in a page its own),
   `DocIDPrefix`, `MaxFollow`, and `Context`, and, in Go alone,
-  `HostEvents`.
+  `HostEvents` and `Dummies`, the layouter's budget of dummy vertices
+  per edge ([Go](go.md#layout)).
 
 [`cmd/graphedwright-eventtree`](../cmd/graphedwright-eventtree) is an
 application built this way: an editor of event trees, with its own

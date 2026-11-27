@@ -42,6 +42,17 @@ const detourCoords = 2*detourObs + 4*detourWalls + 2
 // route arrived there.
 const detourStates = 4 * detourCoords * detourCoords
 
+// A state's predecessor and its place in the heap are held in 16 bits,
+// with two values above every state marking none and settled.
+const (
+	noState = 0xFFFF
+	settled = 0xFFFE
+)
+
+// Every state is below the marks: a grid with more states does not
+// compile.
+const _ = uint16(settled - 1 - detourStates)
+
 // detourGap is how far outside an obstacle the first detour runs.
 const detourGap = float64(gw.ContainerPad)
 
@@ -74,9 +85,9 @@ type detour struct {
 	xs, ys [detourCoords]float64
 	nx, ny int
 	dist   []float64 // per state
-	prev   []int32   // per state, the state it was reached from, or -1
-	heap   []int32   // states by distance
-	hpos   []int32   // each state's place in heap, or -1
+	prev   []uint16  // per state, the state it was reached from, or noState
+	heap   []uint16  // states by distance
+	hpos   []uint16  // each state's place in heap, noState, or settled
 	path   [detourCoords * 2]gw.Point
 	byX    []int32    // the live vertices that hold nothing, by their boxes' near sides
 	wide   []int32    // the live containers
@@ -86,8 +97,8 @@ type detour struct {
 
 func newDetour(vertices int) *detour {
 	return &detour{
-		dist: make([]float64, detourStates), prev: make([]int32, detourStates),
-		heap: make([]int32, 0, detourStates), hpos: make([]int32, detourStates),
+		dist: make([]float64, detourStates), prev: make([]uint16, detourStates),
+		heap: make([]uint16, 0, detourStates), hpos: make([]uint16, detourStates),
 		byX: make([]int32, 0, vertices), boxes: make([]frameBox, vertices), wide: make([]int32, 0, vertices),
 	}
 }
@@ -682,7 +693,7 @@ func (dt *detour) search(s, t gw.Point, back, onward bool) int {
 		ahead = west
 	}
 	for i := range dt.dist {
-		dt.dist[i], dt.prev[i], dt.hpos[i] = math.Inf(1), -1, -1
+		dt.dist[i], dt.prev[i], dt.hpos[i] = math.Inf(1), noState, noState
 	}
 	dt.heap = dt.heap[:0]
 	dt.relax(start*4+ahead, -1, 0)
@@ -813,7 +824,7 @@ func (dt *detour) trace(st int32) int {
 	for k := 0; st >= 0 && k < detourStates; k++ {
 		node := st / 4
 		p := gw.Point{X: dt.xs[int(node)%dt.nx], Y: dt.ys[int(node)/dt.nx]}
-		if prev := dt.prev[st]; prev < 0 || st%4 != way {
+		if dt.prev[st] == noState || st%4 != way {
 			if n == len(dt.path) {
 				return 0
 			}
@@ -821,7 +832,7 @@ func (dt *detour) trace(st int32) int {
 			n++
 		}
 		way = st % 4
-		st = dt.prev[st]
+		st = dt.from(st)
 	}
 	// The chain runs from t back to s; a straight run keeps only its ends.
 	// bound: half the corners
@@ -844,19 +855,31 @@ func (dt *detour) lean(n int, fwd float64) {
 	}
 }
 
-// relax lowers state st's distance to c, reached from state from, if
-// that is lower.
+// from is the state st was reached from, or -1.
+func (dt *detour) from(st int32) int32 {
+	if p := dt.prev[st]; p != noState {
+		return int32(p)
+	}
+	return -1
+}
+
+// relax lowers state st's distance to c, reached from state from, or
+// from none when from is -1, if that is lower.
 func (dt *detour) relax(st, from int32, c float64) {
 	if c >= dt.dist[st] {
 		return
 	}
-	dt.dist[st], dt.prev[st] = c, from
-	if dt.hpos[st] == -2 {
-		return // settled: a search with no negative leg never lowers it
+	prev := uint16(noState)
+	if from >= 0 {
+		prev = uint16(from) //nolint:gosec // within detourStates
 	}
-	if dt.hpos[st] < 0 {
-		dt.hpos[st] = int32(len(dt.heap)) //nolint:gosec // within detourStates
-		dt.heap = append(dt.heap, st)
+	dt.dist[st], dt.prev[st] = c, prev
+	if dt.hpos[st] == settled {
+		return // a search with no negative leg never lowers it
+	}
+	if dt.hpos[st] == noState {
+		dt.hpos[st] = uint16(len(dt.heap))    //nolint:gosec // within detourStates
+		dt.heap = append(dt.heap, uint16(st)) //nolint:gosec // within detourStates
 	}
 	dt.up(int(dt.hpos[st]))
 }
@@ -868,11 +891,11 @@ func (dt *detour) pop() int32 {
 	h[0] = h[last]
 	dt.hpos[h[0]] = 0
 	dt.heap = h[:last]
-	dt.hpos[top] = -2 // done
+	dt.hpos[top] = settled
 	if last > 0 {
 		dt.down(0)
 	}
-	return top
+	return int32(top)
 }
 
 func (dt *detour) up(i int) {
@@ -884,7 +907,7 @@ func (dt *detour) up(i int) {
 			break
 		}
 		h[p], h[i] = h[i], h[p]
-		dt.hpos[h[p]], dt.hpos[h[i]] = int32(p), int32(i) //nolint:gosec // within detourStates
+		dt.hpos[h[p]], dt.hpos[h[i]] = uint16(p), uint16(i) //nolint:gosec // within detourStates
 		i = p
 	}
 }
@@ -904,7 +927,7 @@ func (dt *detour) down(i int) {
 			return
 		}
 		h[c], h[i] = h[i], h[c]
-		dt.hpos[h[c]], dt.hpos[h[i]] = int32(c), int32(i) //nolint:gosec // within detourStates
+		dt.hpos[h[c]], dt.hpos[h[i]] = uint16(c), uint16(i) //nolint:gosec // within detourStates
 		i = c
 	}
 }

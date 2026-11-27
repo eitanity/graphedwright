@@ -323,7 +323,7 @@ const maxBytes = 1 << 30
 // checkBytes refuses capacities whose document and layout would take
 // more than maxBytes, naming the largest part. The sizes are those of
 // the structures on a 64-bit target, rounded up, and the layout's share
-// counts its eight placeholder nodes per edge (layout.dummiesPerEdge);
+// counts its default eight placeholder nodes per edge (layout.DummiesPerEdge);
 // the estimate needs to be of the right size, not exact.
 func (c Caps) checkBytes() error {
 	v, e := uint64(c.Vertices), uint64(c.Edges) //nolint:gosec // within MaxCap, checked above

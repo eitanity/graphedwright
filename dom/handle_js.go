@@ -103,6 +103,9 @@ type Options struct {
 	// element once. A rule's commands are undone with the edit, so its
 	// longest reaction must also fit within the undo depth.
 	MaxFollow int
+	// Dummies is the layouter's budget of dummy vertices per edge
+	// capacity (layout.NewBudget): 0 for layout.DummiesPerEdge.
+	Dummies int
 }
 
 // The refusals of a handle's own calls.
@@ -142,6 +145,7 @@ type Handle struct {
 	r         *svg.Renderer
 	lay       *layout.Layouter
 	layCaps   gw.Caps // the capacities lay was made for
+	dummies   int     // Options.Dummies, for each layouter made
 	host      Host
 	notesV    []svg.Annotation
 	notesE    []svg.Annotation
@@ -182,7 +186,7 @@ func Mount(el js.Value, d *gw.Document, opts Options, host Host) (*Handle, error
 	if opts.View {
 		mode = edit.View
 	}
-	h := &Handle{el: el, d: d, r: svg.New(), lay: layout.New(d.Caps()), layCaps: d.Caps(), host: host, patch: !opts.NoPatch, context: opts.Context, grid: opts.Grid, noExpand: opts.NoExpand, maxFollow: maxFollow, follow: opts.MaxFollow, hostEvents: opts.HostEvents}
+	h := &Handle{el: el, d: d, r: svg.New(), lay: layout.NewBudget(d.Caps(), opts.Dummies), layCaps: d.Caps(), dummies: opts.Dummies, host: host, patch: !opts.NoPatch, context: opts.Context, grid: opts.Grid, noExpand: opts.NoExpand, maxFollow: maxFollow, follow: opts.MaxFollow, hostEvents: opts.HostEvents}
 	h.opts.IDPrefix, h.opts.DocIDPrefix, h.opts.NoFullText = opts.IDPrefix, opts.DocIDPrefix, opts.NoFullText
 	h.ed = edit.New(d, mode, h.grid)
 	h.ed.SetExpand(!h.noExpand)
@@ -283,7 +287,7 @@ func (h *Handle) Load(d *gw.Document) error {
 		h.ed.Hold()
 	}
 	if c := d.Caps(); c != h.layCaps {
-		h.lay, h.layCaps = layout.New(c), c
+		h.lay, h.layCaps = layout.NewBudget(c, h.dummies), c
 	}
 	if c := d.Caps(); c.Vertices != len(h.notesV) || c.Edges != len(h.notesE) {
 		h.notesV, h.notesE = make([]svg.Annotation, c.Vertices), make([]svg.Annotation, c.Edges)

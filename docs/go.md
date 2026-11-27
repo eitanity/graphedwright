@@ -165,6 +165,15 @@ when the layout should be undoable, and to change the flow.
 `Result` gives the number of layers, the edge crossings left, and the
 edges taken as reversed to break cycles, so a host can mark them.
 
+A long edge has a placeholder node, a **dummy vertex**, in each layer it
+crosses. The layouter's budget for them is 8 per edge capacity, shared
+by every edge, and most of its working arrays grow with it: at 128
+vertices and 512 edges, a layouter is about 1.4 MB, of which each unit
+of budget is about 61 KB. A host whose edges cross few layers can make
+one with a lower budget, `layout.NewBudget(d.Caps(), 2)`; `Run` refuses
+a document that needs more dummies than the budget, naming it. In the
+browser binding, `dom.Options.Dummies` sets it.
+
 A label at the middle of its route can cross another edge, label or
 vertex. After a layout, `svg.PlaceLabels` moves each such label along
 its route to the nearest place where it crosses nothing, or fewest

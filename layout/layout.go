@@ -68,9 +68,13 @@ type Result struct {
 	Reversed  gw.EdgeList
 }
 
-// dummiesPerEdge bounds the dummy vertices: the budget is this many per
-// edge capacity, checked before any are made.
-const dummiesPerEdge = 8
+// DummiesPerEdge is the default budget of dummy vertices, the nodes a
+// long edge has in each layer it crosses: this many per edge capacity,
+// shared by every edge and checked before any are made.
+const DummiesPerEdge = 8
+
+// MaxDummiesPerEdge is the largest budget NewBudget takes.
+const MaxDummiesPerEdge = 64
 
 // downPitch is the default layer pitch of a top-to-bottom flow.
 const downPitch = 96
@@ -255,9 +259,22 @@ type Layouter struct {
 // so that the working arrays' sizes stay within an int32; Run refuses a
 // document beyond the layouter's capacities.
 func New(caps gw.Caps) *Layouter {
+	return NewBudget(caps, DummiesPerEdge)
+}
+
+// NewBudget makes a layouter as New does, with a budget of perEdge dummy
+// vertices per edge capacity. Most of the working arrays grow with the
+// budget, so a host whose edges cross few layers can set it lower. A
+// perEdge below 1 or above MaxDummiesPerEdge takes DummiesPerEdge. Run
+// refuses a document whose long edges need more dummies than the
+// budget, naming it.
+func NewBudget(caps gw.Caps, perEdge int) *Layouter {
 	caps = fillCaps(caps)
-	maxN := caps.Vertices + dummiesPerEdge*caps.Edges
-	maxS := caps.Edges * (dummiesPerEdge + 1)
+	if perEdge < 1 || perEdge > MaxDummiesPerEdge {
+		perEdge = DummiesPerEdge
+	}
+	maxN := caps.Vertices + perEdge*caps.Edges
+	maxS := caps.Edges * (perEdge + 1)
 	return &Layouter{
 		caps: caps, maxN: maxN, maxS: maxS,
 		layer: make([]int32, maxN), fixed: make([]bool, caps.Vertices), order: make([]int32, maxN), best: make([]int32, maxN),
