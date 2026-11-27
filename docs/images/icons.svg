@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="6 -1 612.5 265" class="graphedwright" data-mode="view" role="img" aria-labelledby="graphedwright-title"><title id="graphedwright-title">Icons</title><desc></desc><style>/* The default look of a graphedwright drawing. A host styles by class;
+   nothing here is required. */
+
+.graphedwright { font-family: system-ui, sans-serif; font-size: 12px; }
+
+.graphedwright .vertex .shape { fill: #f5f7fa; stroke: #4a5568; stroke-width: 1.2; }
+.graphedwright .vertex .label { fill: #1a202c; }
+.graphedwright .vertex .annotation { fill: #4a5568; font-size: 10px; }
+.graphedwright .vertex.container &gt; .shape { fill: #f8fafc; stroke: #718096; }
+.graphedwright .vertex.container &gt; .label { fill: #4a5568; font-weight: 600; }
+.graphedwright .vertex .box { fill: transparent; stroke: none; }
+.graphedwright .vertex .store { stroke: none; }
+.graphedwright .vertex .figure { fill: none; stroke: #4a5568; stroke-width: 1.2; }
+.graphedwright .vertex .shape .mark { fill: #4a5568; }
+.graphedwright .vertex.dashed .shape { stroke-dasharray: 6 4; }
+.graphedwright .port { fill: #ffffff; stroke: #4a5568; stroke-width: 1; }
+.graphedwright .port-label { fill: #4a5568; font-size: 10px; }
+
+.graphedwright .edge path { fill: none; stroke: #718096; }
+.graphedwright .edge .label { fill: #2d3748; }
+.graphedwright .edge .annotation { fill: #718096; font-size: 10px; }
+.graphedwright .arrowhead path { fill: #718096; stroke: none; }
+.graphedwright .arrowhead.open path { fill: none; stroke: #718096; stroke-width: 1.5; }
+.graphedwright .arrowhead.hollow path { fill: #ffffff; stroke: #718096; stroke-width: 1.2; }
+.graphedwright .arrowhead circle { fill: #718096; stroke: none; }
+.graphedwright .tail path { fill: #718096; stroke: #718096; stroke-width: 1.2; }
+.graphedwright .tail.hollow path { fill: #ffffff; }
+.graphedwright .tail.plus circle { fill: #ffffff; stroke: #718096; stroke-width: 1.2; }
+.graphedwright .tail.plus path { fill: none; }
+.graphedwright .edge.dashed path { stroke-dasharray: 6 4; }
+.graphedwright .edge .stereotype { fill: #4a5568; font-size: 11px; }
+.graphedwright .vertex .keyword { fill: #4a5568; font-size: 11px; }
+.graphedwright .vertex .compartment line { stroke: #718096; stroke-width: 1; }
+.graphedwright .vertex .compartment .entry { fill: #2d3748; font-size: 11px; }
+.graphedwright .edge text { paint-order: stroke; stroke: #ffffff; stroke-width: 3px; stroke-linejoin: round; }
+
+/* An icon is drawn in currentColor, its color the fill of the text it
+   goes before. */
+.graphedwright .icon .line { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+.graphedwright .icon .mark { fill: currentColor; stroke: none; }
+.graphedwright .vertex .compartment .icon { color: #2d3748; }
+.graphedwright .edge .icon { color: #2d3748; }
+
+/* A folded container is drawn as one vertex, with the number it holds;
+   edges a fold brings together are drawn as one, with their number. What
+   is out of a focus is dimmed. */
+.graphedwright .vertex.folded &gt; .shape { fill: #edf2f7; stroke-width: 2; }
+.graphedwright .count { fill: #4a5568; font-size: 10px; }
+.graphedwright .edge .count { paint-order: stroke; stroke: #ffffff; stroke-width: 3px; stroke-linejoin: round; }
+.graphedwright .dim { opacity: 0.25; }
+
+/* A text cut to fit is followed by itself in full, not displayed; on
+   hover the full text takes the cut one's place, with a halo to read
+   over what it overruns. A vertex drawn later can still cover it; the
+   browser binding draws it in the overlay as well, over everything. */
+.graphedwright .vertex:hover .cut { display: none; }
+.graphedwright .vertex:hover .full { display: inline; }
+.graphedwright .vertex .full { paint-order: stroke; stroke: #ffffff; stroke-width: 3px; stroke-linejoin: round; }
+
+/* A selected vertex is outlined; a selected edge has a halo as wide as
+   the stroke-width the renderer writes on it, which a width here would
+   override. */
+.graphedwright .overlay rect.selection { fill: none; stroke: #3182ce; stroke-width: 1.5; stroke-dasharray: 3 2; }
+.graphedwright .overlay path.selection { fill: none; stroke: #3182ce; stroke-opacity: 0.4; stroke-linecap: round; stroke-linejoin: round; }
+.graphedwright .overlay .ghost { fill: none; stroke: #3182ce; stroke-width: 1.5; stroke-dasharray: 4 3; }
+.graphedwright .overlay .marquee { fill: rgba(49, 130, 206, 0.08); stroke: #3182ce; stroke-width: 1; }
+.graphedwright .overlay .handle { fill: #ffffff; stroke: #3182ce; stroke-width: 1.5; cursor: nwse-resize; }
+.graphedwright .overlay .expanded { pointer-events: none; }
+.graphedwright .overlay .expanded .backing { fill: #ffffff; stroke: none; }
+.graphedwright .overlay .expanded text { fill: #1a202c; }
+.graphedwright .overlay .expanded .keyword, .graphedwright .overlay .expanded .entry { fill: #2d3748; font-size: 11px; }
+.graphedwright .overlay .expanded .annotation { fill: #4a5568; font-size: 10px; }
+.graphedwright .overlay .target .ring { fill: none; stroke: #3182ce; stroke-opacity: 0.35; cursor: crosshair; pointer-events: stroke; }
+
+.graphedwright[data-mode="edit"] .vertex { cursor: move; }
+.graphedwright[data-mode="edit"] .port { cursor: crosshair; }
+.graphedwright[data-mode="edit"] .edge path { cursor: pointer; }
+
+/* The elements the browser binding makes around the drawing: the host
+   holds the palette, the drawing, which takes the room below it, the
+   zoom buttons over the drawing's bottom right corner, and the input
+   that edits a label, placed over the label. A page gives the host or
+   the drawing a height. */
+.graphedwright-host { position: relative; display: flex; flex-direction: column; }
+.graphedwright-palette { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px; border-bottom: 1px solid #e2e8f0; background: #f7fafc; }
+.graphedwright-palette:empty { display: none; }
+.graphedwright-item.graphedwright-edge { font-style: italic; }
+.graphedwright-drawing { flex: 1 1 auto; min-height: 320px; touch-action: none; }
+.graphedwright-drawing svg { width: 100%; height: 100%; display: block; }
+.graphedwright-label { position: absolute; box-sizing: border-box; padding: 0 4px; font: inherit; text-align: center; border: 1px solid #3182ce; border-radius: 3px; background: #ffffff; }
+.graphedwright-zoom { position: absolute; right: 8px; bottom: 8px; display: flex; gap: 4px; }
+.graphedwright-zoom button { min-width: 28px; }
+.graphedwright-chosen { background: #bee3f8; border-color: #3182ce; }
+</style><defs><marker id="arrow-0" class="arrowhead kind-flow" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z"/></marker><marker id="arrow-1" class="arrowhead kind-transition" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z"/></marker><symbol id="icon-0" class="icon icon-pert" viewBox="-8 -6 16 12"><path class="line" d="M -8 6 Q -3 -6 0 -4 Q 3 -2 8 6"/></symbol><symbol id="icon-1" class="icon icon-normal" viewBox="-8 -6 16 12"><path class="line" d="M -8 6 C -3 6 -2 -5 0 -5 C 2 -5 3 6 8 6"/></symbol><symbol id="icon-2" class="icon icon-count" viewBox="-8 -6 16 12"><path class="mark" d="M -7 6 L -7 0 L -4 0 L -4 6 Z"/><path class="mark" d="M -2 6 L -2 -4 L 1 -4 L 1 6 Z"/><path class="mark" d="M 3 6 L 3 2 L 6 2 L 6 6 Z"/></symbol></defs><g class="containers"></g><g class="edges"><g class="edge kind-flow" id="e1" data-kind="flow" data-from="vehicle" data-to="depot"><path d="M 250 88.42 L 436.55 68.78" stroke-width="1.5" marker-end="url(#arrow-0)"/><use class="icon icon-count" href="#icon-2" x="312.75" y="63.38" width="12" height="12"/><text class="label" x="354.75" y="73.38" text-anchor="middle">12 trips</text></g><g class="edge kind-transition" id="e2" data-kind="transition" data-from="vehicle" data-to="yard" data-trigger="{:pert}arrive" data-effect="load()"><path d="M 250 134.74 L 451.42 198.34" stroke-width="1.5" marker-end="url(#arrow-1)"/><use class="icon icon-pert" href="#icon-0" x="295.5" y="153.14" width="12" height="12"/><text class="label" x="362" y="163.14" text-anchor="middle">arrive / load()</text></g></g><g class="vertices"><g class="vertex kind-part" id="vehicle" data-kind="part" transform="translate(140 100)" data-values="{:pert}duration : PERT(2, 3, 5) {:normal}mass : Normal(1200, 80) {:nope}unknown icon plain line {:count}a count of trips long enough to be cut"><rect class="shape" x="-110" y="-51" width="220" height="102"/><text class="label" x="0" y="-35" text-anchor="middle">vehicle</text><g class="compartment" data-key="values"><line x1="-110" y1="-27" x2="110" y2="-27"/><use class="icon icon-pert" href="#icon-0" x="-102" y="-22" width="12" height="12"/><text class="entry" x="-88" y="-12" text-anchor="start">duration : PERT(2, 3, 5)</text><use class="icon icon-normal" href="#icon-1" x="-102" y="-8" width="12" height="12"/><text class="entry" x="-88" y="2" text-anchor="start">mass : Normal(1200, 80)</text><text class="entry" x="-88" y="16" text-anchor="start">unknown icon</text><text class="entry" x="-102" y="30" text-anchor="start">plain line</text><use class="icon icon-count" href="#icon-2" x="-102" y="34" width="12" height="12"/><text class="entry cut" x="-88" y="44" text-anchor="start">a count of trips long enou…</text><text class="entry full" display="none" x="-88" y="44" text-anchor="start">a count of trips long enough to be cut</text><title>a count of trips long enough to be cut</title></g></g><g class="vertex kind-part" id="depot" data-kind="part" transform="translate(520 60)" data-values="{:}empty {:Pert}capital text {:pert} inside"><rect class="shape" x="-74.5" y="-37" width="149" height="74"/><text class="label" x="0" y="-21" text-anchor="middle">depot</text><g class="compartment" data-key="values"><line x1="-74.5" y1="-13" x2="74.5" y2="-13"/><text class="entry" x="-66.5" y="2" text-anchor="start">{:}empty</text><text class="entry" x="-66.5" y="16" text-anchor="start">{:Pert}capital</text><text class="entry" x="-66.5" y="30" text-anchor="start">text {:pert} inside</text></g></g><g class="vertex kind-part" id="yard" data-kind="part" transform="translate(520 220)"><rect class="shape" x="-60" y="-20" width="120" height="40"/><text class="label" x="0" y="4" text-anchor="middle">yard</text></g></g><g class="overlay"></g></svg>

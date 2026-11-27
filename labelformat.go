@@ -65,15 +65,19 @@ func LabelRunes[T Chars](format string, label T, attrs AttrList) int {
 }
 
 // lineCount counts the characters of a part of a label into the
-// current line, n, starting another at each break; cr is whether the
-// last byte was a carriage return.
-func lineCount[T Chars](s T, widest, n, lines int, cr bool) (int, int, int, bool) {
+// current line, n, starting another at each break, and keeping the
+// first line's in first; cr is whether the last byte was a carriage
+// return.
+func lineCount[T Chars](s T, widest, n, lines, first int, cr bool) (int, int, int, int, bool) {
 	// bound: the part
 	for i := 0; i < len(s); i++ {
 		c := s[i]
 		switch {
 		case c == '\n' && cr: // the line feed of a CRLF, whose return broke the line
 		case c == '\n' || c == '\r':
+			if lines == 1 {
+				first = n
+			}
 			widest, n = max(widest, n), 0
 			lines++
 		case c&0xC0 != 0x80:
@@ -81,7 +85,7 @@ func lineCount[T Chars](s T, widest, n, lines int, cr bool) (int, int, int, bool
 		}
 		cr = c == '\r'
 	}
-	return widest, n, lines, cr
+	return widest, n, lines, first, cr
 }
 
 // LabelLines is the size of the label drawn by a format: the number of
@@ -90,19 +94,37 @@ func lineCount[T Chars](s T, widest, n, lines int, cr bool) (int, int, int, bool
 // which is one break (NextLine), wherever in the format's parts it
 // falls; the lines are drawn LabelLine apart.
 func LabelLines[T Chars](format string, label T, attrs AttrList) (widest, lines int) {
+	widest, lines, _ = labelLines(format, label, attrs, 0)
+	return widest, lines
+}
+
+// labelLines is LabelLines with the first skip bytes of the label, an
+// icon's token in its first part with text, counted as IconRunes
+// characters, and the characters of its first line.
+func labelLines[T Chars](format string, label T, attrs AttrList, skip int) (widest, lines, first int) {
 	n, cr := 0, false
+	first = -1
+	if skip > 0 {
+		n = IconRunes
+	}
 	lines = 1
 	// bound: the format's parts, at most its length
 	for more := true; more; {
 		var before, after string
 		var value T
 		before, value, after, format = NextLabelPart(format, label, attrs)
-		widest, n, lines, cr = lineCount(before, widest, n, lines, cr)
-		widest, n, lines, cr = lineCount(value, widest, n, lines, cr)
-		widest, n, lines, cr = lineCount(after, widest, n, lines, cr)
+		widest, n, lines, first, cr = lineCount(before, widest, n, lines, first, cr)
+		if skip > 0 && len(value) > 0 {
+			value, skip = value[skip:], 0
+		}
+		widest, n, lines, first, cr = lineCount(value, widest, n, lines, first, cr)
+		widest, n, lines, first, cr = lineCount(after, widest, n, lines, first, cr)
 		more = format != ""
 	}
-	return max(widest, n), lines
+	if first < 0 {
+		first = n
+	}
+	return max(widest, n), lines, first
 }
 
 // LabelLine is how far apart the lines of a label are drawn, as a
@@ -191,10 +213,11 @@ func (d *Document) VertexLabelRunes(v VertexIndex) int {
 }
 
 // EdgeLabelRunes is the number of characters of an edge's label as its
-// kind's format draws it.
+// kind's format draws it, an icon it starts with counted as IconRunes.
 func (d *Document) EdgeLabelRunes(e EdgeIndex) int {
 	x := &d.edges[e]
-	return LabelRunes(d.kinds.edge[x.Kind].LabelFormat, d.textOf(x.label), d.attrList(x.attrs))
+	widest, _, _ := IconLabelLines(d.kinds.edge[x.Kind].LabelFormat, d.textOf(x.label), d.attrList(x.attrs))
+	return widest
 }
 
 // VertexLabelLines is the number of lines of a vertex's label as its
@@ -209,7 +232,7 @@ func (d *Document) VertexLabelLines(v VertexIndex) int {
 // kind's format draws it.
 func (d *Document) EdgeLabelLines(e EdgeIndex) int {
 	x := &d.edges[e]
-	_, lines := LabelLines(d.kinds.edge[x.Kind].LabelFormat, d.textOf(x.label), d.attrList(x.attrs))
+	_, lines, _ := IconLabelLines(d.kinds.edge[x.Kind].LabelFormat, d.textOf(x.label), d.attrList(x.attrs))
 	return lines
 }
 

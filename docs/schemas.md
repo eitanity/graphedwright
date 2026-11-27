@@ -146,6 +146,7 @@ commands.
 | `Acyclic` | an edge that would close a cycle is refused |
 | `Connected` | every vertex should be reachable from a root kind; a warning that `Document.Unreachable` reports, not a refusal |
 | `Shapes` | shapes the schema provides (below), which its vertex kinds name as `gw.Provided + i` |
+| `Icons` | icons a compartment's line or an edge's label may start with (below) |
 
 ### `VertexKind`
 
@@ -238,6 +239,55 @@ s := gw.Schema{
 
 ![The shape library](images/library.svg)
 
+### `IconDef`
+
+A schema can declare icons: small marks drawn in the text's colour
+before a line of a compartment, or before an edge's label. A line names
+one by starting with `{:name}`:
+
+```go
+s := gw.Schema{
+	Icons: []gw.IconDef{{
+		Name:  "pert",
+		Box:   gw.Size{W: 16, H: 12},
+		Paths: []gw.ShapePath{{D: "M 0 12 Q 8 0 16 12"}},
+	}},
+	// …
+}
+d.Apply(gw.Command{Op: gw.SetAttr, Vertex: v, Key: "values", Value: "{:pert}duration : PERT(2, 3, 5)"})
+```
+
+| Field | Meaning |
+|---|---|
+| `Name` | 1 to 32 lowercase letters, digits, `-` and `_`, and not another icon's. The icon is drawn with the class `icon-<name>` |
+| `Box` | the size the paths are drawn in, the origin at its top left; at most 10000. The paths are scaled whole, keeping their proportions, to fit a square one line high (`svg.IconSize`, 12) |
+| `Paths` | up to 8, as a shape's: `{D, Fill}`, `Fill` for a mark (`path.mark`), else a line (`path.line`) |
+
+- **Where a token counts:** at the start of each line of a
+  compartment's value, and at the start of an edge's label as its
+  kind's `LabelFormat` draws it, as when the format's first value with
+  text starts with one. Anywhere else, such as a vertex's label, the
+  middle of a line, or a line starting `{:}` or `{:Pert}`, it is text.
+- **Room:** the token is not drawn. The icon takes `gw.IconRunes` (2)
+  characters of the line's room in its place, so a compartment's widest
+  line and the layout's room for an edge's label count it. A name the
+  schema does not declare keeps that room and draws nothing.
+- **Memory:** the token is the text it is, held in the document's text
+  pool, so icons add nothing to a document's capacities but the token's
+  bytes in `Caps.TextBytes`.
+- **Drawing:** each icon is written once in the drawing's `<defs>` as a
+  `<symbol class="icon icon-<name>">`, and each line that starts with it
+  has a `<use class="icon icon-<name>">` before its text. A cut line
+  keeps its icon and cuts the text; a label centred on an edge is
+  centred with its icon, and a turned label's icon turns with it. The
+  default stylesheet draws an icon's paths in `currentColor` and sets
+  its `color` to the text's fill, so a host restyles an icon by `color`.
+
+A schema has at most 64 icons. Their paths are parsed and refused as a
+shape's are, naming the icon.
+
+![Icons before compartments' lines and edges' labels](images/icons.svg)
+
 ### `EdgeKind`
 
 | Field | Meaning |
@@ -312,6 +362,7 @@ differences:
   [[x, y], …], label, turns }`. Outlines are `"box"`, `"diamond"`,
   `"ellipse"` or `"polygon"`; labels `"inside"`, `"below"` or `"none"`.
   A shape defined there takes its name before the library's.
+- **Icons:** `icons` is a list of `{ name, w, h, paths: [{ d, fill }] }`.
 - **Sides:** `"left"`, `"right"`, `"top"` or `"bottom"`.
 - **Routes:** `"straight"`, `"curve"` or `"orthogonal"`.
 - **Heads:** `"filled"`, `"open"`, `"hollow"`, `"typed"` or `"bar"`.

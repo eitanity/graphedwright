@@ -164,6 +164,9 @@ type Renderer struct {
 	// written, a compartment's value, and an ID, a key or a value, each
 	// in a buffer of the document's label capacity (room).
 	lab, comp, scratch []byte
+	// skip is the bytes of an icon's token the label being written
+	// starts with, which are not written (edgeText).
+	skip int
 }
 
 // Render writes the whole document.
@@ -322,6 +325,9 @@ func (r *Renderer) defs(d *gw.Document, prefix string) {
 			o.Str(` hollow bar" viewBox="-4 -1 15 12" refX="1" refY="5" markerWidth="15" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z"/><path d="M -3 0 L -3 10"/></marker>`)
 		}
 	}
+	if kinds.Icons() > 0 {
+		r.iconSymbols(kinds, prefix)
+	}
 	o.Str(`</defs>`)
 }
 
@@ -441,16 +447,16 @@ func (r *Renderer) edge(d *gw.Document, opts Options, i gw.EdgeIndex, maxW float
 	mid := w.middle(w.route)
 	r.mergedCount(merged, mid, width)
 	if c, ok := w.turnedAt(mid, turnedLength(d, i)); ok {
-		r.turnedLabels(kind, e, note, gw.Point{X: mid.X, Y: c}, width, w.side(), opts)
+		r.turnedLabels(d, kind, e, note, gw.Point{X: mid.X, Y: c}, width, w.side(), opts)
 		o.Str(`</g>`)
 		return
 	}
 	if f.down {
-		r.besideLabels(kind, e, note, mid, width, w.side(), opts)
+		r.besideLabels(d, kind, e, note, mid, width, w.side(), opts)
 		o.Str(`</g>`)
 		return
 	}
-	r.levelLabels(kind, e, note, mid, width, w.side(), opts)
+	r.levelLabels(d, kind, e, note, mid, width, w.side(), opts)
 	o.Str(`</g>`)
 }
 
@@ -520,7 +526,7 @@ func (r *Renderer) count(n int, x, y float64) {
 // stereotype and then the label above the stroke at the middle, the
 // annotation below it; on side -1, for a lane below the others, the
 // other way about, so that they are outside the lanes.
-func (r *Renderer) levelLabels(kind gw.EdgeKindView, e gw.EdgeView, note Annotation, mid gw.Point, width, side float64, opts Options) {
+func (r *Renderer) levelLabels(d *gw.Document, kind gw.EdgeKindView, e gw.EdgeView, note Annotation, mid gw.Point, width, side float64, opts Options) {
 	above, below := mid.Y-float64(width/2)-4, mid.Y+float64(width/2)+opts.FontSize
 	near, step, far := above, -opts.FontSize, below
 	if side < 0 {
@@ -530,12 +536,12 @@ func (r *Renderer) levelLabels(kind gw.EdgeKindView, e gw.EdgeView, note Annotat
 		r.label("stereotype", kind.Stereotype(), mid.X, near, 0, opts)
 		near += step
 	}
-	if runes, lines := gw.LabelLines(kind.LabelFormat(), r.edgeLabel(e), e.Attrs()); runes > 0 {
+	if runes, lines, chars := gw.IconLabelLines(kind.LabelFormat(), r.edgeLabel(e), e.Attrs()); runes > 0 {
 		// Above the stroke, its last line is the nearest.
 		if side >= 0 {
 			near -= gw.MoreLines(lines)
 		}
-		formatted(r, "label", kind.LabelFormat(), r.edgeLabel(e), e.Attrs(), mid.X, near, 0, "middle", opts)
+		r.edgeText(d, kind, e, chars, mid.X, near, "middle", opts)
 	}
 	if note.Text != "" {
 		r.label("annotation", note.Text, mid.X, far, 0, opts)
@@ -546,17 +552,17 @@ func (r *Renderer) levelLabels(kind gw.EdgeKindView, e gw.EdgeView, note Annotat
 // edges mostly run down: the label to the right of the stroke at the
 // middle, the stereotype above the label, the annotation to the left;
 // on side -1, for a lane left of the others, the other way about.
-func (r *Renderer) besideLabels(kind gw.EdgeKindView, e gw.EdgeView, note Annotation, mid gw.Point, width, side float64, opts Options) {
+func (r *Renderer) besideLabels(d *gw.Document, kind gw.EdgeKindView, e gw.EdgeView, note Annotation, mid gw.Point, width, side float64, opts Options) {
 	x, other, y := mid.X+float64(width/2)+4, mid.X-float64(width/2)-4, mid.Y+opts.FontSize/3
 	anchor, otherAnchor := "start", anchorEnd
 	if side < 0 {
 		x, other, anchor, otherAnchor = other, x, otherAnchor, anchor
 	}
 	above := y
-	if runes, lines := gw.LabelLines(kind.LabelFormat(), r.edgeLabel(e), e.Attrs()); runes > 0 {
+	if runes, lines, chars := gw.IconLabelLines(kind.LabelFormat(), r.edgeLabel(e), e.Attrs()); runes > 0 {
 		// Its lines centred on the middle, the stereotype over them.
 		first := y - float64(gw.MoreLines(lines)/2)
-		formatted(r, "label", kind.LabelFormat(), r.edgeLabel(e), e.Attrs(), x, first, 0, anchor, opts)
+		r.edgeText(d, kind, e, chars, x, first, anchor, opts)
 		above = first - opts.FontSize
 	}
 	if kind.Stereotype() != "" {
@@ -571,7 +577,7 @@ func (r *Renderer) besideLabels(kind gw.EdgeKindView, e gw.EdgeView, note Annota
 // to read up along its run, centred on at: the label beside the stroke
 // on the right, the stereotype beyond it, the annotation on the left;
 // on side -1 the other way about.
-func (r *Renderer) turnedLabels(kind gw.EdgeKindView, e gw.EdgeView, note Annotation, at gw.Point, width, side float64, opts Options) {
+func (r *Renderer) turnedLabels(d *gw.Document, kind gw.EdgeKindView, e gw.EdgeView, note Annotation, at gw.Point, width, side float64, opts Options) {
 	// A turned text's glyphs stand left of its baseline by the font's
 	// ascent, some three quarters of its size, and its descent right.
 	right := at.X + float64(width/2) + 4 + float64(opts.FontSize*3/4)
@@ -581,14 +587,14 @@ func (r *Renderer) turnedLabels(kind gw.EdgeKindView, e gw.EdgeView, note Annota
 		near, step, far = left, -opts.FontSize, right
 	}
 	r.turn = true
-	if runes, lines := gw.LabelLines(kind.LabelFormat(), r.edgeLabel(e), e.Attrs()); runes > 0 {
+	if runes, lines, chars := gw.IconLabelLines(kind.LabelFormat(), r.edgeLabel(e), e.Attrs()); runes > 0 {
 		// A turned text's lines go right, each a line under the one
 		// before as it reads, so on the left the first is the furthest.
 		more := gw.MoreLines(lines)
 		if side < 0 {
 			near -= more
 		}
-		formatted(r, "label", kind.LabelFormat(), r.edgeLabel(e), e.Attrs(), near, at.Y, 0, "middle", opts)
+		r.edgeText(d, kind, e, chars, near, at.Y, "middle", opts)
 		if side >= 0 {
 			near += more
 		}
@@ -757,7 +763,7 @@ func (r *Renderer) texts(d *gw.Document, opts Options, i gw.VertexIndex) {
 			r.count(d.Members(i), 0, float64(-v.Size().H/2)+gw.ContainerTitle+opts.FontSize)
 		}
 	case d.ShowsCompartments(i):
-		note = r.compartments(v, kind, labelW, d.TitleHeight(i), more, note, opts)
+		note = r.compartments(d, v, kind, labelW, d.TitleHeight(i), more, note, opts)
 	case none:
 	default:
 		labelY -= shift
@@ -791,7 +797,7 @@ func (r *Renderer) texts(d *gw.Document, opts Options, i gw.VertexIndex) {
 // what is left of the annotation to draw is returned, for a kind that
 // is not annotated. The sizes are the document's, by which the vertex
 // was sized to hold them.
-func (r *Renderer) compartments(v gw.VertexView, kind gw.VertexKindView, labelW, room, more float64, note Annotation, opts Options) Annotation {
+func (r *Renderer) compartments(d *gw.Document, v gw.VertexView, kind gw.VertexKindView, labelW, room, more float64, note Annotation, opts Options) Annotation {
 	o := r.o
 	top := float64(-v.Size().H / 2)
 	if kind.Keyword() != "" {
@@ -831,7 +837,9 @@ func (r *Renderer) compartments(v gw.VertexView, kind gw.VertexKindView, labelW,
 			var line []byte
 			line, val, more = gw.NextLine(val)
 			y += gw.CompartmentLine
-			formatted(r, "entry", "", line, gw.AttrList{}, left+gw.CompartmentInset, y-3, w-2*gw.CompartmentInset, "start", fixed)
+			x := left + gw.CompartmentInset
+			line, room := r.entryIcon(d.Kinds(), line, x, y-3, opts.IDPrefix)
+			formatted(r, "entry", "", line, gw.AttrList{}, x+room, y-3, w-2*gw.CompartmentInset-room, "start", fixed)
 		}
 		y += gw.CompartmentPad
 		if !r.expand {
@@ -1074,7 +1082,7 @@ func writeLines[T string | []byte](r *Renderer, format string, label T, attrs gw
 // the label a format draws, escaped, and is the number of characters
 // the line has (gw.LabelLines).
 func writeLine[T string | []byte](r *Renderer, format string, label T, attrs gw.AttrList, k, n int, write bool) int {
-	w := lineWalk{o: r.o, k: k, n: n, write: write}
+	w := lineWalk{o: r.o, k: k, n: n, skip: r.skip, write: write}
 	// bound: the format's parts, at most its length
 	for more := true; more && w.at <= k; {
 		var before, after string
@@ -1096,6 +1104,7 @@ type lineWalk struct {
 	o         *out
 	k, n      int
 	at, count int
+	skip      int // bytes of an icon's token at the start, not walked
 	cr, write bool
 }
 
@@ -1103,6 +1112,10 @@ type lineWalk struct {
 func feed[T string | []byte](w *lineWalk, s T) {
 	// bound: the part
 	for i := 0; i < len(s) && w.at <= w.k; i++ {
+		if w.skip > 0 {
+			w.skip--
+			continue
+		}
 		c := s[i]
 		brk := c == '\r' || c == '\n' && !w.cr
 		w.cr = c == '\r'

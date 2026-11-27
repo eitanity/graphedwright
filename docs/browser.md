@@ -17,7 +17,7 @@ Build with either toolchain:
 GOOS=js GOARCH=wasm go build -trimpath -o graphedwright.wasm ./cmd/graphedwright-wasm
 cp "$(go env GOROOT)/lib/wasm/wasm_exec.js" .
 
-# TinyGo: under 960 KiB
+# TinyGo: under 1 MiB
 tinygo build -o graphedwright.wasm -target wasm -opt=z -no-debug -stack-size=32KB ./cmd/graphedwright-wasm
 cp "$(tinygo env TINYGOROOT)/targets/wasm_exec.js" .
 ```
@@ -429,6 +429,12 @@ restyle it with CSS or script it.
   the marked hollow heads. **Tails** are markers with the class `.tail`
   plus the edge kind's class, and `.hollow` for a hollow diamond or
   `.plus` for a circled plus.
+- **Icons:** each icon the schema declares is a `symbol.icon` with
+  `.icon-<name>` in the `defs`, holding a `path.line` or `path.mark` for
+  each of its paths. A compartment's line or an edge's label that starts
+  with one has a `use.icon` with the same `.icon-<name>` before its
+  text. The default stylesheet draws them in `currentColor`, with
+  `color` set to the text's fill, so restyle an icon by its `color`.
 - **Annotations:** the class given to `annotate` is added as it is. It
   shares the drawing's own names, so one such as `label` or `port`
   takes the default stylesheet's rules for those.

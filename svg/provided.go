@@ -95,6 +95,15 @@ func (r *Renderer) provided(class string, s gw.ShapeView, size gw.Size, turned b
 	o.Str(`<g class="shape shape-`)
 	o.Str(s.Name()) // a word of lowercase letters, digits and '-', as the schema checked it
 	o.Str(`">`)
+	r.paths(n, s)
+	o.Str(`</g>`)
+}
+
+// paths writes a provided shape's paths, or an icon's, mapped by n,
+// each a line or a mark.
+func (r *Renderer) paths(n nine, s gw.ShapeView) {
+	o := r.o
+	// bound: the paths, at most MaxShapePaths
 	for i := range s.Paths() {
 		p := s.Path(i)
 		o.Str(`<path class="`)
@@ -104,6 +113,7 @@ func (r *Renderer) provided(class string, s gw.ShapeView, size gw.Size, turned b
 			o.Str(`line`)
 		}
 		o.Str(`" d="`)
+		// bound: the path's commands, at most MaxPathCommands
 		for j := range p.Len() {
 			if j > 0 {
 				o.Byte(' ')
@@ -112,7 +122,6 @@ func (r *Renderer) provided(class string, s gw.ShapeView, size gw.Size, turned b
 		}
 		o.Str(`"/>`)
 	}
-	o.Str(`</g>`)
 }
 
 // command writes one command of a path, its numbers scaled. An arc's

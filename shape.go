@@ -156,28 +156,37 @@ func compileShapes(defs []ShapeDef) ([]shape, error) {
 		if err := checkShapeName(defs, i); err != nil {
 			return nil, schemaError(where, err.Error())
 		}
-		if err := checkShapeBox(def); err != nil {
-			return nil, schemaError(where, err.Error())
-		}
 		if err := checkOutline(def); err != nil {
 			return nil, schemaError(where, err.Error())
 		}
-		if len(def.Paths) > MaxShapePaths {
-			return nil, schemaError(where, "more than "+itoa(MaxShapePaths)+" paths")
+		var err error
+		if out[i], err = compileShape(where, def); err != nil {
+			return nil, err
 		}
-		s := shape{def: def, paths: make([][]PathCommand, len(def.Paths))}
-		s.def.Paths = append([]ShapePath(nil), def.Paths...)
-		s.def.Polygon = append([]Point(nil), def.Polygon...)
-		for j, p := range def.Paths {
-			cmds, err := parsePath(p.D, def.Box)
-			if err != nil {
-				return nil, schemaError(where, "path "+itoa(j)+": "+err.Error())
-			}
-			s.paths[j] = cmds
-		}
-		out[i] = s
 	}
 	return out, nil
+}
+
+// compileShape checks a shape's box and its paths, or an icon's, and
+// copies it with each path parsed.
+func compileShape(where string, def ShapeDef) (shape, error) {
+	if err := checkShapeBox(def); err != nil {
+		return shape{}, schemaError(where, err.Error())
+	}
+	if len(def.Paths) > MaxShapePaths {
+		return shape{}, schemaError(where, "more than "+itoa(MaxShapePaths)+" paths")
+	}
+	s := shape{def: def, paths: make([][]PathCommand, len(def.Paths))}
+	s.def.Paths = append([]ShapePath(nil), def.Paths...)
+	s.def.Polygon = append([]Point(nil), def.Polygon...)
+	for j, p := range def.Paths {
+		cmds, err := parsePath(p.D, def.Box)
+		if err != nil {
+			return shape{}, schemaError(where, "path "+itoa(j)+": "+err.Error())
+		}
+		s.paths[j] = cmds
+	}
+	return s, nil
 }
 
 // checkShapeRef refuses a shape that is neither built in nor one of the

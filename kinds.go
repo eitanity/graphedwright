@@ -12,6 +12,7 @@ type Kinds struct {
 	acyclic   bool
 	connected bool
 	shapes    []shape
+	icons     []shape
 	anyTurns  bool // a vertex kind's shape turns with the flow
 
 	// The key and value of every attribute with a default, as bytes a
@@ -34,7 +35,11 @@ func Compile(s Schema) (*Kinds, error) {
 	if err != nil {
 		return nil, err
 	}
-	k := &Kinds{shapes: shapes, vertex: make([]VertexKind, len(s.VertexKinds)), edge: make([]EdgeKind, len(s.EdgeKinds)), acyclic: s.Acyclic, connected: s.Connected}
+	icons, err := compileIcons(s.Icons)
+	if err != nil {
+		return nil, err
+	}
+	k := &Kinds{shapes: shapes, icons: icons, vertex: make([]VertexKind, len(s.VertexKinds)), edge: make([]EdgeKind, len(s.EdgeKinds)), acyclic: s.Acyclic, connected: s.Connected}
 	for i, v := range s.VertexKinds {
 		v.Ports = clonePorts(v.Ports)
 		v.Attrs = cloneSpecs(v.Attrs)

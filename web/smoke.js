@@ -206,6 +206,24 @@ async function main() {
   provided.dom = clash.querySelectorAll("svg g.shape-bullseye path, svg g.shape-flag path").length;
   graphedwright.destroy(hq);
   out.provided = provided;
+  // Icons from JavaScript: the schema object declares one under icons, a
+  // compartment's line starting with its token draws it before the text,
+  // and an icon whose path carries markup is refused.
+  const icons = {};
+  icons.registered = graphedwright.registerSchema("iconic", {
+    icons: [{ name: "pert", w: 16, h: 12, paths: [{ d: "M 0 12 Q 8 0 16 12" }] }],
+    vertexKinds: [{ name: "part", shape: "rect", w: 120, h: 40, attrs: [{ key: "values" }], compartments: ["values"] }],
+    edgeKinds: [],
+  });
+  icons.bad = graphedwright.registerSchema("iconic-bad", { icons: [{ name: "evil", w: 10, h: 10, paths: [{ d: '"/><script>' }] }], vertexKinds: [{ name: "k", w: 20, h: 20 }], edgeKinds: [] });
+  const hi = graphedwright.create(clash, { schema: "iconic" }).ok;
+  icons.load = graphedwright.load(hi, { schema: "iconic", vertices: [{ id: "p", kind: "part", label: "p", attrs: { values: "{:pert}duration" } }], edges: [] });
+  const drawnI = graphedwright.svg(hi).ok || "";
+  icons.symbol = drawnI.includes('class="icon icon-pert" viewBox="-8 -6 16 12"><path class="line" d="M ');
+  icons.use = drawnI.includes('<use class="icon icon-pert" href="#') && drawnI.includes(">duration</text>");
+  icons.dom = clash.querySelectorAll("svg use.icon-pert").length;
+  graphedwright.destroy(hi);
+  out.icons = icons;
   // Context requests: a right-click on a vertex, with a "context"
   // listener, selects it and reports it with the browser's menu
   // prevented; one on a port or an edge names it; one from the keyboard

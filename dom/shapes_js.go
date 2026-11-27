@@ -44,15 +44,7 @@ func shapeFromJS(v js.Value) (gw.ShapeDef, error) {
 			def.Margins[j] = number(m.Index(j))
 		}
 	}
-	if ps := get(v, "paths"); ps.Type() == js.TypeObject {
-		n := min(ps.Length(), gw.MaxShapePaths+1)
-		def.Paths = make([]gw.ShapePath, 0, n)
-		// bound: at most MaxShapePaths+1 paths
-		for j := range n {
-			p := ps.Index(j)
-			def.Paths = append(def.Paths, gw.ShapePath{D: str(p, "d"), Fill: get(p, "fill").Truthy()})
-		}
-	}
+	def.Paths = pathsFromJS(get(v, "paths"))
 	if ps := get(v, "polygon"); ps.Type() == js.TypeObject {
 		n := min(ps.Length(), gw.MaxPolygonPoints+1)
 		def.Polygon = make([]gw.Point, 0, n)
@@ -88,6 +80,22 @@ func shapeFromJS(v js.Value) (gw.ShapeDef, error) {
 		return def, errors.New(where + ": label " + strconv.Quote(l) + " is not inside, below or none")
 	}
 	return def, nil
+}
+
+// pathsFromJS reads a shape's paths, or an icon's: [{d, fill}], and
+// one more than MaxShapePaths, which the schema refuses.
+func pathsFromJS(ps js.Value) []gw.ShapePath {
+	if ps.Type() != js.TypeObject {
+		return nil
+	}
+	n := min(ps.Length(), gw.MaxShapePaths+1)
+	out := make([]gw.ShapePath, 0, n)
+	// bound: at most MaxShapePaths+1 paths
+	for j := range n {
+		p := ps.Index(j)
+		out = append(out, gw.ShapePath{D: str(p, "d"), Fill: get(p, "fill").Truthy()})
+	}
+	return out
 }
 
 // number is a JavaScript number, NaN when it is not one, which the

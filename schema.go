@@ -172,6 +172,7 @@ type Schema struct {
 	Acyclic     bool       // the graph must stay a DAG
 	Connected   bool       // every vertex reachable from a root kind: a warning, not a refusal
 	Shapes      []ShapeDef // shapes the schema provides, named by its vertex kinds as Provided + index
+	Icons       []IconDef  // icons a compartment's line or an edge's label may start with
 }
 
 // checkSchema validates a schema: at least one kind, unique names, kind

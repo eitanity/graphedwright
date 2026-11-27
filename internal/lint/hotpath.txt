@@ -9,6 +9,7 @@ internal/xmltext/xmltext.go
 svg/fold.go
 svg/geom.go
 svg/hit.go
+svg/icon.go
 svg/label.go
 svg/place.go
 svg/provided.go

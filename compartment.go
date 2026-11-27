@@ -157,7 +157,7 @@ func (d *Document) fitted(i VertexIndex, own Size) Size {
 			var line []byte
 			line, val, more = NextLine(val)
 			lines++
-			w = max(w, float64(float64(runes(line))*CharWidth)+2*CompartmentInset)
+			w = max(w, float64(float64(lineRunes(line))*CharWidth)+2*CompartmentInset)
 		}
 		h += float64(float64(lines)*CompartmentLine) + 2*CompartmentPad
 	}

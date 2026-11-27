@@ -159,6 +159,12 @@ def check(out, native, example):
     if "at byte 0" not in p["badPath"].get("error", "") or "is not rect" not in p["badName"].get("error", ""):
         raise SystemExit(f"provided shape refusals: {p['badPath']} {p['badName']}")
 
+    c = out["icons"]
+    if c["registered"].get("ok") is not True or c["load"].get("ok") is not True or not c["symbol"] or not c["use"] or c["dom"] != 1:
+        raise SystemExit(f"icons: {c}")
+    if 'icon "evil": path 0: at byte 0' not in c["bad"].get("error", ""):
+        raise SystemExit(f"icon refusal: {c['bad']}")
+
     f = out["fns"]
     for key in ("on", "zoom", "fit", "setLabel", "setAttr", "addPort", "deletePort", "redo"):
         if f[key].get("ok") is not True:

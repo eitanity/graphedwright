@@ -17,7 +17,8 @@ import (
 //	  attrs: [{key, kind, choices, required, default, min, max}]}],
 //	  edgeKinds: [{name, from: [kindName], to: [kindName], sameKind, route, arrow, head,
 //	  tail, dashed, stereotype, weighted, labelFormat, editAttr, attrs}],
-//	  shapes: [{name, w, h, margins, paths, outline, polygon, label, turns}] }
+//	  shapes: [{name, w, h, margins, paths, outline, polygon, label, turns}],
+//	  icons: [{name, w, h, paths: [{d, fill}]}] }
 //
 // Shapes are "rect", "round", "pill", "diamond", "circle", "actor",
 // "datastore", the name of one under shapes (shapesFromJS), or the name
@@ -43,6 +44,7 @@ func schemaFromJS(v js.Value) (gw.Schema, error) {
 	if s.Shapes, err = shapesFromJS(get(v, "shapes")); err != nil {
 		return s, err
 	}
+	s.Icons = iconsFromJS(get(v, "icons"))
 	vks := get(v, "vertexKinds")
 	for i := 0; vks.Type() == js.TypeObject && i < vks.Length(); i++ {
 		vk, err := vertexKindFromJS(&s, vks.Index(i))
