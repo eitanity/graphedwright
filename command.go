@@ -110,10 +110,7 @@ func (d *Document) Apply(c Command) (Change, error) {
 	if structural(c.Op) {
 		d.reorder()
 	}
-	if d.refits(c.Op) {
-		d.fit()
-		d.rebend()
-	}
+	d.refitAfter(c)
 	return d.change(structural(c.Op) || d.resized), nil
 }
 

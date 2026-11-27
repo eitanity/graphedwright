@@ -746,7 +746,7 @@ func (r *Renderer) texts(d *gw.Document, opts Options, i gw.VertexIndex) {
 			r.count(d.Members(i), 0, float64(-v.Size().H/2)+gw.ContainerTitle+opts.FontSize)
 		}
 	case d.ShowsCompartments(i):
-		r.compartments(v, kind, labelW, d.TitleHeight(i), more, opts)
+		note = r.compartments(v, kind, labelW, d.TitleHeight(i), more, note, opts)
 	case none:
 	default:
 		labelY -= shift
@@ -775,15 +775,24 @@ func (r *Renderer) texts(d *gw.Document, opts Options, i gw.VertexIndex) {
 // keyword if it has one, in the room given, its lines after its first
 // taking more, and below it each compartment with a value:
 // a rule across the vertex, then a line of text for each line of the
-// value, cut at the vertex's width as a label is. The sizes are the
-// document's, by which the vertex was sized to hold them.
-func (r *Renderer) compartments(v gw.VertexView, kind gw.VertexKindView, labelW, room, more float64, opts Options) {
+// value, cut at the vertex's width as a label is. An annotated kind's
+// annotation has its own line under the label, above the first rule;
+// what is left of the annotation to draw is returned, for a kind that
+// is not annotated. The sizes are the document's, by which the vertex
+// was sized to hold them.
+func (r *Renderer) compartments(v gw.VertexView, kind gw.VertexKindView, labelW, room, more float64, note Annotation, opts Options) Annotation {
 	o := r.o
 	top := float64(-v.Size().H / 2)
 	if kind.Keyword() != "" {
 		r.label("keyword", kind.Keyword(), 0, top+gw.CompartmentTitle-8, labelW, opts)
 	}
-	r.formatted("label", kind.LabelFormat(), v.Label(), v.Attrs(), 0, top+room-8-more, labelW, "middle", opts)
+	r.formatted("label", kind.LabelFormat(), v.Label(), v.Attrs(), 0, top+room-gw.NoteRoom(kind)-8-more, labelW, "middle", opts)
+	if gw.NoteRoom(kind) > 0 {
+		if note.Text != "" {
+			r.label("annotation", note.Text, 0, top+room-8, labelW, opts)
+		}
+		note = Annotation{}
+	}
 	fixed := opts
 	fixed.CharWidth = gw.CharWidth
 	left, w, y := float64(-v.Size().W/2), v.Size().W, top+room
@@ -817,6 +826,7 @@ func (r *Renderer) compartments(v gw.VertexView, kind gw.VertexKindView, labelW,
 			o.Str(`</g>`)
 		}
 	}
+	return note
 }
 
 // title draws a container's label, its title, in the room at its top,

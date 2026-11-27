@@ -20,12 +20,23 @@ const (
 )
 
 // TitleRoom is the height of what is above a vertex's compartments: its
-// label, and the keyword line above that when the kind has one.
+// label, the keyword line above that when the kind has one, and the
+// annotation's line under it when the kind is annotated (NoteRoom).
 func TitleRoom(k VertexKindView) float64 {
+	room := float64(CompartmentTitle) + NoteRoom(k)
 	if k.Keyword() != "" {
-		return CompartmentTitle + CompartmentLine
+		room += CompartmentLine
 	}
-	return CompartmentTitle
+	return room
+}
+
+// NoteRoom is the room under the label of a vertex with compartments for
+// its annotation: a line when the kind is annotated, else none.
+func NoteRoom(k VertexKindView) float64 {
+	if k.Annotated() && len(k.k.Compartments) > 0 {
+		return CompartmentLine
+	}
+	return 0
 }
 
 // NextLine splits off the first line of a compartment's value or a
@@ -89,6 +100,41 @@ func (d *Document) refits(op Op) bool {
 	case DeleteVertex, Move, Resize, Layout, Compact, SetParent, HostChange, Fold, Unfold:
 	}
 	return moves(op)
+}
+
+// refitAfter fits what an applied command can resize. A label or an
+// attribute set on a vertex, or a vertex added, resizes that vertex
+// alone, unless it is a container, or is in one and its size changed:
+// then, as for any other command that refits, the whole document is
+// fitted. A label or an attribute set on an edge resizes nothing when
+// there is no container to make room for it.
+func (d *Document) refitAfter(c Command) {
+	if !d.refits(c.Op) {
+		return
+	}
+	v := c.Vertex
+	switch c.Op {
+	case AddVertex:
+		v = VertexIndex(len(d.vertices) - 1) //nolint:gosec // bounded by the capacity
+	case SetAttr, Relabel:
+		if v == None && !d.hasContainers() {
+			return
+		}
+	case DeleteVertex, AddEdge, DeleteEdge, Move, Resize, SetPorts, Layout, Compact, SetParent, AddPort, DeletePort, HostChange, Fold, Unfold:
+		v = None
+	}
+	if v != None && !d.isContainer(v) {
+		size := d.vertices[v].Size
+		if d.holdsCompartments(v) {
+			d.fitContent(v)
+		}
+		if d.vertices[v].Parent == None || d.vertices[v].Size == size {
+			d.rebend()
+			return
+		}
+	}
+	d.fit()
+	d.rebend()
 }
 
 // fitted is the size of a vertex that holds compartments or ports of

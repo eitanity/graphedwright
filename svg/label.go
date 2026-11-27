@@ -41,7 +41,7 @@ func VertexLabelBox(d *gw.Document, v gw.VertexIndex) gw.Viewport {
 		return gw.Viewport{X: x.Pos().X - float64(x.Size().W/2) + 4, Y: top + gw.ContainerTitle/2 - labelHeight/2 + 1, W: math.Max(x.Size().W-8, minLabelWidth), H: labelHeight + more}
 	case d.ShowsCompartments(v):
 		top := x.Pos().Y - float64(x.Size().H/2)
-		return centred(x.Pos().X, top+d.TitleHeight(v)-8-float64(more/2)-defaultFontSize/3, math.Max(x.Size().W, minLabelWidth), more)
+		return centred(x.Pos().X, top+d.TitleHeight(v)-gw.NoteRoom(kind)-8-float64(more/2)-defaultFontSize/3, math.Max(x.Size().W, minLabelWidth), more)
 	case labelBelow(d, x):
 		// At an actor's foot its lines go up, under a provided shape's
 		// box down.

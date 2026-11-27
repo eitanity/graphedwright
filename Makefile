@@ -157,6 +157,11 @@ vuln: $(BIN)/govulncheck
 # files or this Makefile has changed since.
 WASM_SRCS := $(shell GOOS=js GOARCH=wasm go list -deps -f '{{if not .Standard}}{{range .GoFiles}}{{$$.Dir}}/{{.}} {{end}}{{range .EmbedFiles}}{{$$.Dir}}/{{.}} {{end}}{{end}}' ./cmd/graphedwright-wasm) go.mod $(wildcard go.sum) Makefile
 
+# TinyGo runs each call from the page into Go on a stack of its own,
+# made for the call: 32 KB rather than TinyGo's 64 KB halves what each
+# event allocates. Every page here is built and tested with it.
+TINYGO_STACK := 32KB
+
 wasm: $(BIN)/graphedwright.go.wasm $(BIN)/graphedwright.tinygo.wasm $(BIN)/graphedwright-gohost.go.wasm $(BIN)/graphedwright-gohost.tinygo.wasm \
 	$(BIN)/graphedwright-eventtree.go.wasm $(BIN)/graphedwright-eventtree.tinygo.wasm
 
@@ -164,7 +169,7 @@ $(BIN)/graphedwright.go.wasm: $(WASM_SRCS)
 	GOOS=js GOARCH=wasm go build -trimpath -o $@ ./cmd/graphedwright-wasm
 
 $(BIN)/graphedwright.tinygo.wasm: $(WASM_SRCS)
-	tinygo build -o $@ -target wasm -opt=z -no-debug ./cmd/graphedwright-wasm
+	tinygo build -o $@ -target wasm -opt=z -no-debug -stack-size=$(TINYGO_STACK) ./cmd/graphedwright-wasm
 
 # The smoke test's host written in Go, which mounts an editor without
 # the JavaScript object.
@@ -174,7 +179,7 @@ $(BIN)/graphedwright-gohost.go.wasm: $(GOHOST_SRCS)
 	GOOS=js GOARCH=wasm go build -trimpath -o $@ ./cmd/graphedwright-gohost
 
 $(BIN)/graphedwright-gohost.tinygo.wasm: $(GOHOST_SRCS)
-	tinygo build -o $@ -target wasm -opt=z -no-debug ./cmd/graphedwright-gohost
+	tinygo build -o $@ -target wasm -opt=z -no-debug -stack-size=$(TINYGO_STACK) ./cmd/graphedwright-gohost
 
 # The example application written in Go, an event-tree editor, which the
 # smoke test drives as a user would.
@@ -184,7 +189,7 @@ $(BIN)/graphedwright-eventtree.go.wasm: $(EVENTTREE_SRCS)
 	GOOS=js GOARCH=wasm go build -trimpath -o $@ ./cmd/graphedwright-eventtree
 
 $(BIN)/graphedwright-eventtree.tinygo.wasm: $(EVENTTREE_SRCS)
-	tinygo build -o $@ -target wasm -opt=z -no-debug ./cmd/graphedwright-eventtree
+	tinygo build -o $@ -target wasm -opt=z -no-debug -stack-size=$(TINYGO_STACK) ./cmd/graphedwright-eventtree
 
 # The browser smoke test under each toolchain, in headless Firefox
 # through geckodriver: the page's export, drawing, annotation, DOM and

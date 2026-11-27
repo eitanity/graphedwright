@@ -18,9 +18,16 @@ GOOS=js GOARCH=wasm go build -trimpath -o graphedwright.wasm ./cmd/graphedwright
 cp "$(go env GOROOT)/lib/wasm/wasm_exec.js" .
 
 # TinyGo: under 896 KiB
-tinygo build -o graphedwright.wasm -target wasm -opt=z -no-debug ./cmd/graphedwright-wasm
+tinygo build -o graphedwright.wasm -target wasm -opt=z -no-debug -stack-size=32KB ./cmd/graphedwright-wasm
 cp "$(tinygo env TINYGOROOT)/targets/wasm_exec.js" .
 ```
+
+TinyGo runs each call from the page into Go, such as a pointer event,
+on a stack of its own that it allocates for the call: 64 KB unless
+`-stack-size` says otherwise. At 32 KB each event allocates half as
+much, so the collector runs half as often; every page graphedwright
+tests is built at 32 KB. A drawing's listeners call into Go only for a
+move over it, or while a pointer is down in it.
 
 Each toolchain needs its own `wasm_exec.js`. Serve the `.wasm` file
 (as `application/wasm`), `wasm_exec.js`, the stylesheet
@@ -282,9 +289,24 @@ func main() {
   `Install`, and one listener per event the first time a handle is
   mounted, shared by every handle in the page and routed by where the
   event happened. A drag goes to the handle it began in alone, and a
-  hover to the one under the pointer. `Mount`, `Load`, `Annotate`,
+  hover to the one under the pointer. The window listens only while a
+  pointer is down in a handle, so a move elsewhere on the page calls
+  into nothing. `Mount`, `Load`, `Annotate`,
   `SetMode`, the redraws and `Destroy` make none, so there is nothing
   to release; `dom.FuncsMade` counts them for a test.
+- **A host that handles its page's events** mounts with
+  `Options.HostEvents`. The handle then adds no listener and makes no
+  function, and the host passes it the events it hears with
+  `h.Event(ev)`, which reports whether the handle took the event:
+  - pointer down, move, up, cancel and leave; wheel; double-click;
+    context menu; key down; input; blur or focusout; and click;
+  - a move with no pointer down is a hover, and is passed only if the
+    host wants hovers (cut labels drawn in full);
+  - while `h.Holding()` is true, a pointer is down in the handle, and
+    the host passes its moves, release and cancel wherever they happen,
+    so it need listen for moves only then.
+
+  Each event then calls into Go once, for the host's own handler.
 - **Context requests** reach `Context(req, client)` when
   `Options.Context` is set, and only then is the browser's menu not
   shown: `req` is the editor's `ContextRequest` (the hit by index, the
@@ -312,7 +334,8 @@ func main() {
 - **`dom.Options`** take what `create`'s options do, in Go: `View`,
   `Grid`, `NoPatch`, `NoExpand`, `NoFullText`, `IDPrefix` (the
   renderer's own IDs; give each editor in a page its own),
-  `DocIDPrefix`, `MaxFollow`, and `Context`.
+  `DocIDPrefix`, `MaxFollow`, and `Context`, and, in Go alone,
+  `HostEvents`.
 
 [`cmd/graphedwright-eventtree`](../cmd/graphedwright-eventtree) is an
 application built this way: an editor of event trees, with its own

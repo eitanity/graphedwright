@@ -31,13 +31,13 @@ func (h *Handle) mount() {
 	h.input.Set("wrap", "off")
 	h.input.Get("style").Set("display", "none")
 	h.el.Call("appendChild", h.input)
-	listeners.add(h)
+	h.listen()
 }
 
 // unmount stops the page's events reaching the handle and removes the
 // content.
 func (h *Handle) unmount() {
-	listeners.remove(h)
+	h.unlisten()
 	h.el.Set("innerHTML", "")
 }
 
@@ -158,12 +158,32 @@ func (h *Handle) pointer(kind edit.EventKind, ev js.Value) any {
 	}
 	p := h.toDoc(ev.Get("clientX").Float(), ev.Get("clientY").Float())
 	e := edit.Event{Kind: kind, Point: p, Button: ev.Get("button").Int(), Modifiers: modifiers(ev)}
-	if kind == edit.PointerDown {
+	switch {
+	case kind == edit.PointerDown:
 		h.el.Call("focus")
 		ev.Call("preventDefault")
+	case kind == edit.PointerMove && !h.ptr.down && h.ed.State() == edit.Idle:
+		h.hover(e)
+		return nil
 	}
 	h.handle(e)
 	return nil
+}
+
+// hover passes a move with no pointer down to the idle editor, and
+// draws and reports it only when the overlay can show something else:
+// the pointer is over something else, or the editor is no longer idle.
+func (h *Handle) hover(e edit.Event) {
+	if h.inHost || h.destroyed {
+		return
+	}
+	was := h.ed.Hover()
+	ch, err := h.ed.Handle(e)
+	if err == nil && len(ch.Vertices) == 0 && len(ch.Edges) == 0 && !ch.Layout && h.ed.State() == edit.Idle && h.ed.Hover() == was {
+		return
+	}
+	h.d.Group()
+	h.report(ch, err)
 }
 
 // commitInput commits the label input's text, as Enter in it does, when
@@ -257,17 +277,20 @@ func (h *Handle) toDoc(x, y float64) gw.Point {
 	if !h.svgEl.Truthy() {
 		return gw.Point{X: x, Y: y}
 	}
-	// A drawing of no size has a matrix with no inverse, and inverse()
-	// would throw.
 	ctm := h.svgEl.Call("getScreenCTM")
-	if !ctm.Truthy() || ctm.Get("a").Float()*ctm.Get("d").Float()-ctm.Get("b").Float()*ctm.Get("c").Float() == 0 {
+	if !ctm.Truthy() {
 		return gw.Point{X: x, Y: y}
 	}
-	pt := h.svgEl.Call("createSVGPoint")
-	pt.Set("x", x)
-	pt.Set("y", y)
-	q := pt.Call("matrixTransform", ctm.Call("inverse"))
-	return gw.Point{X: q.Get("x").Float(), Y: q.Get("y").Float()}
+	// The matrix's inverse, applied here: the point less the
+	// translation, through the inverse of the linear part, which a
+	// drawing of no size does not have.
+	a, b, c, d := ctm.Get("a").Float(), ctm.Get("b").Float(), ctm.Get("c").Float(), ctm.Get("d").Float()
+	det := a*d - b*c
+	if det == 0 {
+		return gw.Point{X: x, Y: y}
+	}
+	x, y = x-ctm.Get("e").Float(), y-ctm.Get("f").Float()
+	return gw.Point{X: (d*x - c*y) / det, Y: (a*y - b*x) / det}
 }
 
 // wheel forwards a scroll, in pixels: as document units through the
@@ -468,7 +491,7 @@ func (h *Handle) renderAll() {
 	if err := h.r.Render(h.d, h.opts, &h.buf); err != nil {
 		return
 	}
-	h.drawing().Set("innerHTML", h.buf.String())
+	h.drawing().Set("innerHTML", h.text.of(h.buf.Bytes()))
 	h.svgEl = h.drawing().Call("querySelector", "svg")
 	h.syncPalette()
 }
@@ -514,9 +537,9 @@ func (h *Handle) patchElements(ch gw.Change) {
 // with the id, removes the element when the fragment is a tombstone's,
 // or appends it to the group, a child of the SVG root, when it is new.
 func (h *Handle) patchOne(id string, live bool, group string) {
-	// CSS.escape makes any id a valid selector; one built by hand from
-	// document text could throw, and a throw ends the program.
-	el := h.svgEl.Call("querySelector", "#"+js.Global().Get("CSS").Call("escape", h.opts.DocIDPrefix+id).String())
+	h.id = append(append(h.id[:0], h.opts.DocIDPrefix...), id...)
+	h.sel = appendIDSelector(h.sel[:0], h.id)
+	el := h.svgEl.Call("querySelector", string(h.sel))
 	switch {
 	case !live && el.Truthy():
 		el.Call("remove")

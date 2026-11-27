@@ -100,7 +100,8 @@ async function main() {
   const hoverAt = (sel) => {
     const s = clash.querySelector("svg"), r = sel ? s.querySelector(sel).getBoundingClientRect() : s.getBoundingClientRect();
     const x = sel ? r.x + r.width / 2 : r.x + 2, y = sel ? r.y + r.height / 2 : r.y + r.height - 2;
-    window.dispatchEvent(new PointerEvent("pointermove", { clientX: x, clientY: y, pointerId: 4, bubbles: true }));
+    // A hover goes to the element under the pointer, as the browser sends it.
+    document.elementFromPoint(x, y).dispatchEvent(new PointerEvent("pointermove", { clientX: x, clientY: y, pointerId: 4, bubbles: true }));
     return Array.from(clash.querySelectorAll("svg > g.overlay .expanded text"), (t) => t.textContent);
   };
   const cuts = { schema: "cuts", vertices: [{ id: "long", kind: "box", label: "a label far too long to fit", x: 60, y: 40, placed: true }, { id: "short", kind: "box", label: "ok", x: 260, y: 40, placed: true }], edges: [] };

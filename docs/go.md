@@ -356,6 +356,12 @@ without pauses, and that keep each package's state its own:
 - **No `fmt`, `reflect` or `unsafe`.**
 - **Allocation-free hot paths:** the render path and the editor's event
   path don't allocate.
+- **The browser binding's pointer path:** a move calls into Go only
+  over a drawing, or while a pointer is down in one. In Go it allocates
+  only the strings and calls handed to the page, within a stated bound
+  per move, the same at any drawing's size and however many are
+  mounted. Built with TinyGo, a host should pass `-stack-size=32KB`:
+  TinyGo allocates a stack of that size for each call from the page.
 - **JavaScript functions at start-up alone:** the browser binding makes
   each `js.Func` in one function, once, and routes every event through
   them by where it happened.

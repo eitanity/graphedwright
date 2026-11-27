@@ -270,6 +270,10 @@ func (v VertexKindView) Holds(kind KindIndex) bool {
 // others (see VertexKind).
 func (v VertexKindView) Note() bool { return v.k != nil && v.k.Note }
 
+// Annotated reports whether the kind's vertices keep a line under the
+// label for an annotation, above their compartments (see VertexKind).
+func (v VertexKindView) Annotated() bool { return v.k != nil && v.k.Annotated }
+
 // Keyword is drawn on every vertex of the kind, such as «block».
 func (v VertexKindView) Keyword() string {
 	if v.k == nil {

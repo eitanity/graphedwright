@@ -87,6 +87,7 @@ type Options struct {
 	IDPrefix    string  // before the renderer's own IDs; give each editor in a page its own
 	DocIDPrefix string  // before each vertex's and edge's id in the page
 	Context     bool    // the host takes context requests: the browser's menu is not shown, and Host.Context is called
+	HostEvents  bool    // the host gives the handle its events with Event: the handle listens to none itself
 	// MaxFollow is the most follow-up commands Changed may ask for in one
 	// event: 0 for DefaultMaxFollow, and at most the document's vertex
 	// and edge capacities together, enough for a rule that changes each
@@ -139,14 +140,19 @@ type Handle struct {
 	selE      []gw.EdgeIndex
 	opts      svg.Options
 	buf       bytes.Buffer
+	text      pageText // puts buf into the page with no Go string
+	id, sel   []byte   // an element's id with the prefix, and its selector, made in place
 	patch     bool     // patch the DOM by element, else re-render the whole drawing
 	context   bool     // the host takes context requests
 	lastSel   int      // the selection's size at the last report, to notice a change
 	ptr       pointers // the pointer that drives the editor
+	hovering  bool     // the element hears hovers: no pointer is down in it
 	inHost    bool     // a Host method is running
 	wasLocked bool     // the document was locked before it
 	redraw    bool     // a Host method annotated: redraw once the change is reported
 	destroyed bool
+	// hostEvents: the host gives the handle its events (Options.HostEvents).
+	hostEvents bool
 }
 
 // Mount shows the document in the element, in an editor, and reports
@@ -167,7 +173,7 @@ func Mount(el js.Value, d *gw.Document, opts Options, host Host) (*Handle, error
 	if opts.View {
 		mode = edit.View
 	}
-	h := &Handle{el: el, d: d, r: svg.New(), lay: layout.New(d.Caps()), layCaps: d.Caps(), host: host, patch: !opts.NoPatch, context: opts.Context, grid: opts.Grid, noExpand: opts.NoExpand, maxFollow: maxFollow, follow: opts.MaxFollow}
+	h := &Handle{el: el, d: d, r: svg.New(), lay: layout.New(d.Caps()), layCaps: d.Caps(), host: host, patch: !opts.NoPatch, context: opts.Context, grid: opts.Grid, noExpand: opts.NoExpand, maxFollow: maxFollow, follow: opts.MaxFollow, hostEvents: opts.HostEvents}
 	h.opts.IDPrefix, h.opts.DocIDPrefix, h.opts.NoFullText = opts.IDPrefix, opts.DocIDPrefix, opts.NoFullText
 	h.ed = edit.New(d, mode, h.grid)
 	h.ed.SetExpand(!h.noExpand)

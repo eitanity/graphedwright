@@ -351,6 +351,30 @@ func compartments(t testing.TB) (*gw.Document, svg.Options) {
 	return d, svg.Options{Title: "Compartments", Mode: svg.View}
 }
 
+// annotated draws an annotated part with a keyword, a label of two
+// lines and an annotation; one with no annotation, which keeps its line;
+// one showing no compartment, its annotation under its label in the
+// box; and a plain kind with an annotation, drawn as before.
+func annotated(t testing.TB) (*gw.Document, svg.Options) {
+	s := compartmentSchema()
+	s.VertexKinds[0].Annotated = true
+	d, err := makeDoc(s, gw.Caps{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	vehicle := vertex(t, d, 0, "vehicle", 120, 110)
+	must(t, d, gw.Command{Op: gw.Relabel, Vertex: vehicle, Text: "vehicle\nof the fleet"})
+	must(t, d, gw.Command{Op: gw.SetAttr, Vertex: vehicle, Key: "attributes", Value: "mass : Real\nwheels : Integer = 4"})
+	unnoted := vertex(t, d, 0, "trailer", 360, 110)
+	must(t, d, gw.Command{Op: gw.SetAttr, Vertex: unnoted, Key: "attributes", Value: "axles : Integer"})
+	vertex(t, d, 0, "engine", 360, 230)
+	plain := vertex(t, d, 2, "plain", 560, 110)
+	edge(t, d, 0, vehicle, unnoted, gw.None, gw.None, "", 0)
+	edge(t, d, 0, unnoted, plain, gw.None, gw.None, "", 0)
+	notes := []svg.Annotation{{Text: "1.08/period"}, {}, {Text: "0.5/period", Class: "hot"}, {Text: "2.1/period"}}
+	return d, svg.Options{Title: "Annotated", Mode: svg.View, VertexNotes: notes}
+}
+
 // formats draws usages as name : Type [m], with each part set and not,
 // one too long for its box and cut, and transitions as
 // trigger [guard] / effect.

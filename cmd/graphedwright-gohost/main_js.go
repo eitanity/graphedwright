@@ -170,6 +170,7 @@ func run(page js.Value, r *report) {
 	_, e5 := dom.Mount(el, d, dom.Options{MaxFollow: -1}, t)
 	_, e6 := dom.Mount(el, d, dom.Options{MaxFollow: c.Vertices + c.Edges + 1}, t)
 	r.check("mount refuses a missing element, document or host, a bad prefix, and a follow-up bound out of range", e1 != nil && e2 != nil && e3 != nil && e4 != nil && e5 != nil && e6 != nil, "")
+	hostHover := hostEvents(page, r)
 	h, err := dom.Mount(el, d, dom.Options{IDPrefix: "go-"}, t)
 	if err != nil {
 		r.check("mount", false, err.Error())
@@ -207,6 +208,7 @@ func run(page js.Value, r *report) {
 	reuse(page, r)
 	grown(page, r)
 	large(page, r)
+	moves(page, r, hostHover)
 }
 
 // chains checks follow-ups that cannot be completed: past the bound, or
@@ -577,6 +579,24 @@ func controls(el js.Value, h *dom.Handle, t *host, r *report) {
 	chosen, pressed := ed.EdgeKind(), b.Call("getAttribute", "aria-pressed").String()
 	press()
 	r.check("an edge kind's button chooses it, shown pressed, and unchooses it", b.Truthy() && chosen == 0 && pressed == "true" && ed.EdgeKind() != 0 && b.Call("getAttribute", "aria-pressed").String() == "false", "chosen "+strconv.Itoa(int(chosen))+" pressed "+pressed+", then "+strconv.Itoa(int(ed.EdgeKind())))
+
+	// A vertex kind's button starts placing it, and the pointer let go
+	// over the drawing places one, which undoes.
+	item := el.Call("querySelector", ".graphedwright-palette .graphedwright-item")
+	before := h.Document().LiveVertices()
+	placing, placed := false, 0
+	if item.Truthy() {
+		box := item.Call("getBoundingClientRect")
+		item.Call("dispatchEvent", pointerAt("pointerdown", box.Get("left").Float()+2, box.Get("top").Float()+2, 14))
+		placing = ed.State() == edit.Placing
+		at := el.Call("querySelector", "svg").Call("getBoundingClientRect")
+		px, py := at.Get("left").Float()+at.Get("width").Float()/2, at.Get("top").Float()+at.Get("height").Float()-4
+		js.Global().Call("dispatchEvent", pointerAt("pointermove", px, py, 14))
+		js.Global().Call("dispatchEvent", pointerAt("pointerup", px, py, 14))
+		placed = h.Document().LiveVertices()
+		h.Undo()
+	}
+	r.check("a vertex kind's button starts placing it, and a drop places one", placing && placed == before+1 && h.Document().LiveVertices() == before, "placing "+strconv.FormatBool(placing)+", vertices "+strconv.Itoa(before)+" then "+strconv.Itoa(placed)+" then "+strconv.Itoa(h.Document().LiveVertices()))
 
 	zoom := func(which string) js.Value {
 		return el.Call("querySelector", `.graphedwright-zoom [data-zoom="`+which+`"]`)

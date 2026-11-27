@@ -25,16 +25,23 @@ func FuncsMade() int { return listeners.count }
 
 // listenerSet is the binding's event listeners, one function per event
 // for every handle in the page, and the handles they route to. Each host
-// element listens with the element functions; the window, while any
-// handle is mounted, with the pointer functions, which go to the handle
-// holding the pointer, or, for a hover, to the one under it.
+// element listens with the element functions, and, while no pointer is
+// down in it, with the hover functions, for a move over it and its
+// leaving. The window listens with the pointer functions only while a
+// pointer is down in a handle, and they go to that handle. A move with
+// no pointer down calls into Go only over a drawing.
 type listenerSet struct {
-	count   int  // the functions funcOf has made, the object's among them
-	made    bool // the listeners are made
-	element [elementEvents]js.Func
-	window  [windowEvents]js.Func
-	handles []*Handle // mounted, in the order they were
-	hover   *Handle   // the handle the last hover went to, nil for none
+	count    int  // the functions funcOf has made, the object's among them
+	made     bool // the listeners are made
+	element  [elementEvents]js.Func
+	hover    [hoverEvents]js.Func
+	window   [windowEvents]js.Func
+	handles  []*Handle // mounted, in the order they were
+	windowOn bool      // the window listens: a pointer is down in a handle
+	// The DOM's names of the events Event takes, as the page's strings,
+	// made the first time it is called.
+	types     [hostKinds]js.Value
+	typesMade bool
 }
 
 // listeners is the page's one set: the functions are made once, when
@@ -78,6 +85,22 @@ func elementEventName(ev int) string {
 	return "click"
 }
 
+// The events a host element listens for while no pointer is down in
+// it, by index.
+const (
+	evHoverMove = iota
+	evHoverLeave
+	hoverEvents
+)
+
+// hoverEventName is the DOM's name for one of them.
+func hoverEventName(ev int) string {
+	if ev == evHoverMove {
+		return "pointermove"
+	}
+	return "pointerleave"
+}
+
 // The events the window listens for, by index.
 const (
 	evPointerMove = iota
@@ -100,6 +123,9 @@ func windowEventName(ev int) string {
 // elementEvent is one of a host element's listeners.
 type elementEvent struct{ ev int }
 
+// hoverEvent is one of a host element's hover listeners.
+type hoverEvent struct{ ev int }
+
 // windowEvent is one of the window's listeners.
 type windowEvent struct{ ev int }
 
@@ -112,13 +138,16 @@ func (l *listenerSet) make() {
 	for i := range l.element {
 		l.element[i] = funcOf((&elementEvent{ev: i}).run)
 	}
+	for i := range l.hover {
+		l.hover[i] = funcOf((&hoverEvent{ev: i}).run)
+	}
 	for i := range l.window {
 		l.window[i] = funcOf((&windowEvent{ev: i}).run)
 	}
 }
 
 // add starts routing the page's events to a handle just mounted: its
-// element listens, and the window does once a first handle is there.
+// element listens, for hovers too.
 func (l *listenerSet) add(h *Handle) {
 	l.make()
 	for i, f := range l.element {
@@ -126,21 +155,58 @@ func (l *listenerSet) add(h *Handle) {
 		// goes down to the input.
 		h.el.Call("addEventListener", elementEventName(i), f, i == evBlur)
 	}
-	if len(l.handles) == 0 {
-		w := js.Global()
-		for i, f := range l.window {
-			w.Call("addEventListener", windowEventName(i), f)
-		}
-	}
+	h.hovering = false
+	l.hovers(h, true)
 	l.handles = append(l.handles, h)
 }
 
+// hovers starts or stops the element's hover listeners.
+func (l *listenerSet) hovers(h *Handle, on bool) {
+	if h.hovering == on {
+		return
+	}
+	h.hovering = on
+	m := "removeEventListener"
+	if on {
+		m = "addEventListener"
+	}
+	for i, f := range l.hover {
+		h.el.Call(m, hoverEventName(i), f)
+	}
+}
+
+// sync makes the listeners follow the pointers after an event: a handle
+// with a pointer down stops hearing hovers, as the window, which listens
+// while any has one, gives it the pointer's moves wherever they go; a
+// handle with none hears them again.
+func (l *listenerSet) sync() {
+	held := false
+	// bound: the handles mounted
+	for _, h := range l.handles {
+		held = held || h.ptr.down
+		l.hovers(h, !h.ptr.down)
+	}
+	if held == l.windowOn {
+		return
+	}
+	l.windowOn = held
+	m := "removeEventListener"
+	if held {
+		m = "addEventListener"
+	}
+	w := js.Global()
+	for i, f := range l.window {
+		w.Call(m, windowEventName(i), f)
+	}
+}
+
 // remove stops routing to a handle being destroyed, and the window
-// stops listening once no handle is left.
+// stops listening once no handle left has a pointer down.
 func (l *listenerSet) remove(h *Handle) {
 	for i, f := range l.element {
 		h.el.Call("removeEventListener", elementEventName(i), f, i == evBlur)
 	}
+	l.hovers(h, false)
 	// bound: the handles mounted
 	for i, x := range l.handles {
 		if x == h {
@@ -151,15 +217,7 @@ func (l *listenerSet) remove(h *Handle) {
 			break
 		}
 	}
-	if l.hover == h {
-		l.hover = nil
-	}
-	if len(l.handles) == 0 {
-		w := js.Global()
-		for i, f := range l.window {
-			w.Call("removeEventListener", windowEventName(i), f)
-		}
-	}
+	l.sync()
 }
 
 // at is the handle mounted in the element, or nil.
@@ -167,26 +225,6 @@ func (l *listenerSet) at(el js.Value) *Handle {
 	// bound: the handles mounted
 	for _, h := range l.handles {
 		if h.el.Equal(el) {
-			return h
-		}
-	}
-	return nil
-}
-
-// under is the handle whose element holds the pointer event's target,
-// or, for an event sent to the window itself, the element at its point;
-// nil for none.
-func (l *listenerSet) under(ev js.Value) *Handle {
-	node := ev.Get("target")
-	if node.Type() != js.TypeObject || !node.Get("nodeType").Truthy() {
-		node = js.Global().Get("document").Call("elementFromPoint", ev.Get("clientX").Float(), ev.Get("clientY").Float())
-	}
-	if node.Type() != js.TypeObject {
-		return nil
-	}
-	// bound: the handles mounted
-	for _, h := range l.handles {
-		if h.el.Call("contains", node).Bool() {
 			return h
 		}
 	}
@@ -216,12 +254,20 @@ func (x *elementEvent) run(_ js.Value, args []js.Value) any {
 	if h == nil || h.destroyed {
 		return nil
 	}
+	x.route(h, ev)
+	listeners.sync()
+	return nil
+}
+
+// route passes the event to the part of the handle it happened in.
+func (x *elementEvent) route(h *Handle, ev js.Value) {
 	target := ev.Get("target")
 	if h.input.Equal(target) {
-		return h.inputEvent(x.ev, ev)
+		h.inputEvent(x.ev, ev)
+		return
 	}
 	if h.drawEl.Call("contains", target).Bool() && h.drawingEvent(x.ev, ev) {
-		return nil
+		return
 	}
 	switch x.ev {
 	case evPointerDown:
@@ -235,7 +281,6 @@ func (x *elementEvent) run(_ js.Value, args []js.Value) any {
 			h.zoomPress(b)
 		}
 	}
-	return nil
 }
 
 // inputEvent passes an event of the label input's to the handle.
@@ -282,38 +327,40 @@ func button(container, target js.Value, selector string) js.Value {
 	return b
 }
 
-// run routes a pointer event of the window's: to the handle the pointer
+// run routes a pointer event of the window's to the handle the pointer
 // is down in, so that a drag goes on outside its drawing and reaches no
-// other; or, a hover, to the handle under the pointer, and to the one
-// the last hover went to, once, so that it sees the pointer leave.
+// other.
 func (x *windowEvent) run(_ js.Value, args []js.Value) any {
 	if len(args) == 0 {
 		return nil
 	}
 	ev := args[0]
-	id := ev.Get("pointerId").Int()
-	h := listeners.holding(id)
+	h := listeners.holding(ev.Get("pointerId").Int())
+	if h == nil {
+		return nil
+	}
 	switch x.ev {
 	case evPointerMove:
-		if h == nil {
-			h = listeners.under(ev)
-			if last := listeners.hover; last != nil && last != h {
-				listeners.hover = nil
-				last.pointer(edit.PointerMove, ev)
-			}
-			listeners.hover = h
-		}
-		if h != nil {
-			h.pointer(edit.PointerMove, ev)
-		}
+		h.pointer(edit.PointerMove, ev)
 	case evPointerUp:
-		if h != nil {
-			h.pointer(edit.PointerUp, ev)
-		}
+		h.pointer(edit.PointerUp, ev)
 	case evPointerCancel:
-		if h != nil {
-			h.pointerCancel(ev)
-		}
+		h.pointerCancel(ev)
+	}
+	listeners.sync()
+	return nil
+}
+
+// run passes a move over a host element, or its leaving, to its handle
+// as a hover. While a pointer is down in any handle the window has the
+// moves, and a hover elsewhere is dropped.
+func (x *hoverEvent) run(_ js.Value, args []js.Value) any {
+	if len(args) == 0 || listeners.windowOn {
+		return nil
+	}
+	ev := args[0]
+	if h := listeners.at(ev.Get("currentTarget")); h != nil && !h.destroyed {
+		h.pointer(edit.PointerMove, ev)
 	}
 	return nil
 }

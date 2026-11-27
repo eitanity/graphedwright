@@ -91,6 +91,11 @@ type AttrSpec struct {
 // drawn with its value below the label of a rectangle or rounded
 // rectangle, ruled off from what is above it; the vertex grows to hold
 // them, as wide as MaxWidth at most, or its kind's width when that is 0.
+// An annotated kind with compartments has a line under its label for the
+// host's annotation (svg.Options.VertexNotes), above the first
+// compartment, which its vertices keep whether or not one is given. A
+// kind without compartments draws an annotation under its label in the
+// shape, annotated or not.
 // A label format builds the label drawn from the label as set and the
 // attributes (see NextLabelPart). EditAttr names an attribute the kind
 // declares that the editor's text input edits in place of the label,
@@ -122,6 +127,7 @@ type VertexKind struct {
 	EditAttr     string
 	Note         bool
 	Frameless    bool
+	Annotated    bool
 }
 
 // KeywordHeight is the least height of a vertex kind with a keyword,
