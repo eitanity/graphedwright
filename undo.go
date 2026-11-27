@@ -6,26 +6,44 @@ import "math"
 // that marked the tombstones it made, the element it touched, and the
 // previous value of what it changed.
 type entry struct {
-	cmd     Command
+	cmd     logged
 	seq     uint64
 	vertex  VertexIndex
 	edge    EdgeIndex
-	prev    Command
+	prev    logged
 	placed  bool
 	hadAttr bool
 	at      int     // the attribute's index, for SetAttr
 	layout  uint64  // the layout's number, naming its snapshots
 	flows   [2]Flow // the flow before and after a layout
-	ports   []Port
-	min     Size   // a container's own size before a Resize
-	group   uint64 // the group the command was applied in, undone and redone as one; 0 for none
+	ports   int32   // the vertex's own ports before a SetPorts, in the log's port slab at the entry's ring index
+	min     Size    // a container's own size before a Resize
+	group   uint64  // the group the command was applied in, undone and redone as one; 0 for none
+}
+
+// logged is what an entry keeps of a command: what undo and redo read,
+// its text named in the document's text pool.
+type logged struct {
+	Op               Op
+	To               VertexIndex
+	Pos              Point
+	Size             Size
+	Token            uint64
+	Text, Key, Value text
+	Port             port
+}
+
+// logOf is what the log keeps of a command but its text, which the
+// command sets as it names it in the pool.
+func logOf(c Command) logged {
+	return logged{Op: c.Op, To: c.To, Pos: c.Pos, Size: c.Size, Token: c.Token}
 }
 
 // undoLog is a ring of entries: the oldest fall off when it is full, a
 // new command clears what could be redone.
 type undoLog struct {
 	entries []entry
-	ports   []Port // depth × portsPerVertex, the previous ports of SetPorts entries
+	ports   []port // depth × portsPerVertex, the previous own ports of SetPorts entries
 	per     int    // ports per entry
 	start   int    // ring index of the oldest entry
 	n       int    // entries kept
@@ -37,7 +55,7 @@ type undoLog struct {
 }
 
 func newUndoLog(depth, portsPerVertex int) undoLog {
-	return undoLog{entries: make([]entry, depth), ports: make([]Port, depth*portsPerVertex), per: portsPerVertex}
+	return undoLog{entries: make([]entry, depth), ports: make([]port, depth*portsPerVertex), per: portsPerVertex}
 }
 
 // next is the ring index the next push takes.
@@ -48,11 +66,14 @@ func (l *undoLog) next() int {
 	return (l.start + l.done) % len(l.entries)
 }
 
-// portsFor is the slice of the ring's port slab for the entry at ring
-// index i, with room for n ports.
-func (l *undoLog) portsFor(i, n int) []Port {
+// portsFor is the room in the ring's port slab of the entry at ring
+// index i, n ports long.
+func (l *undoLog) portsFor(i, n int) []port {
 	return l.ports[i*l.per : i*l.per+n]
 }
+
+// ring is the ring index of the entry pop or unpop last returned.
+func (l *undoLog) ring() int { return (l.start + l.done) % len(l.entries) }
 
 // push records an applied command, in the group open, dropping anything
 // that could be redone and, when the ring is full, the oldest entry.
@@ -257,9 +278,8 @@ func (d *Document) undoOne(en entry) (st, mv bool) {
 	case SetAttr:
 		d.undoAttr(en)
 	case SetPorts:
-		v := &d.vertices[en.vertex]
-		v.Ports = v.Ports[:len(en.ports)]
-		copy(v.Ports, en.ports)
+		d.vertices[en.vertex].own = en.ports
+		copy(d.ownPorts(en.vertex), d.log.portsFor(d.log.ring(), int(en.ports)))
 		d.portsChanged(en.vertex)
 	case AddPort:
 		d.removePort(en.vertex, en.at)
@@ -325,12 +345,12 @@ func (d *Document) redoOne(en entry) (st, mv bool) {
 	switch en.cmd.Op {
 	case AddVertex:
 		d.reviveVertex(en.vertex, en.seq)
-		d.attrDefaults(&d.vertices[en.vertex].attrs, d.kinds.vertex[d.vertices[en.vertex].Kind].Attrs)
+		d.attrDefaults(&d.vertices[en.vertex].attrs, vertexDefaults(d.vertices[en.vertex].Kind))
 	case DeleteVertex:
 		d.killVertex(en.vertex, en.seq)
 	case AddEdge:
 		d.edges[en.edge].Live = true
-		d.attrDefaults(&d.edges[en.edge].attrs, d.kinds.edge[d.edges[en.edge].Kind].Attrs)
+		d.attrDefaults(&d.edges[en.edge].attrs, d.edgeDefaults(d.edges[en.edge].Kind))
 		d.touchEdge(en.edge)
 	case DeleteEdge:
 		d.edges[en.edge].Live = false
@@ -345,10 +365,8 @@ func (d *Document) redoOne(en entry) (st, mv bool) {
 	case SetAttr:
 		d.redoAttr(en)
 	case SetPorts:
-		v := &d.vertices[en.vertex]
-		kind := d.kinds.vertex[v.Kind]
-		v.Ports = v.Ports[:len(kind.Ports)]
-		copy(v.Ports, kind.Ports)
+		clear(d.ownPorts(en.vertex))
+		d.vertices[en.vertex].own = 0
 		d.portsChanged(en.vertex)
 	case AddPort:
 		d.insertPort(en.vertex, en.at, en.cmd.Port)
@@ -371,14 +389,15 @@ func (d *Document) redoOne(en entry) (st, mv bool) {
 	return structural(en.cmd.Op), d.refits(en.cmd.Op)
 }
 
-// setLabel writes a label on a vertex, or on an edge when v is None.
-func (d *Document) setLabel(v VertexIndex, e EdgeIndex, text string) {
+// setLabel names a text as the label of a vertex, or of an edge when v
+// is None.
+func (d *Document) setLabel(v VertexIndex, e EdgeIndex, t text) {
 	if v != None {
-		d.vertices[v].Label = text
+		d.vertices[v].label = t
 		d.touchVertex(v)
 		return
 	}
-	d.edges[e].Label = text
+	d.edges[e].label = t
 	d.touchEdge(e)
 }
 

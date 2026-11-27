@@ -71,16 +71,35 @@ func (d *Document) reserve(e EdgeIndex, n int) []Point {
 	}
 	b := d.bendSlab[d.bendN : d.bendN+n : d.bendN+n]
 	clear(b)
+	ed.routeAt, ed.routeN, ed.routeOn, ed.shown = int32(d.bendN), int32(n), true, true //nolint:gosec // within the slab, at most MaxCap squared
 	d.bendN += n
 	d.bendGen++
-	ed.route, ed.Bends, ed.routed, ed.routeGen = b, b, d.endsOf(ed), d.bendGen
+	ed.routed, ed.routeGen = d.endsOf(ed), d.bendGen
 	return b
 }
 
 // dropRoute leaves an edge without bends or a place for its label, and
 // any writer of its route stale.
 func (d *Document) dropRoute(ed *edge) {
-	ed.route, ed.Bends, ed.routeGen, ed.labelT, ed.LabelAt = nil, nil, 0, 0, 0
+	ed.routeAt, ed.routeN, ed.routeOn, ed.shown = 0, 0, false, false
+	ed.routeGen, ed.labelT, ed.LabelAt = 0, 0, 0
+}
+
+// routeOf is the bends an edge was given, in the slab, or nil for none.
+func (d *Document) routeOf(ed *edge) []Point {
+	if !ed.routeOn {
+		return nil
+	}
+	return d.bendSlab[ed.routeAt : ed.routeAt+ed.routeN : ed.routeAt+ed.routeN]
+}
+
+// bendsOf is the points an edge is drawn through between its ends: its
+// route while shown, or nil.
+func (d *Document) bendsOf(ed *edge) []Point {
+	if !ed.shown {
+		return nil
+	}
+	return d.routeOf(ed)
 }
 
 // BendWriter fills the bends ReserveBends reserved for one edge: a
@@ -114,7 +133,7 @@ func (w BendWriter) Valid() bool {
 // Len is the number of points reserved, or kept.
 func (w BendWriter) Len() int {
 	if ed, ok := w.route(); ok {
-		return len(ed.route)
+		return int(ed.routeN)
 	}
 	return 0
 }
@@ -122,23 +141,23 @@ func (w BendWriter) Len() int {
 // At is the ith point; out of range, or stale, the zero Point.
 func (w BendWriter) At(i int) Point {
 	ed, ok := w.route()
-	if !ok || i < 0 || i >= len(ed.route) {
+	if !ok || i < 0 || i >= int(ed.routeN) {
 		return Point{}
 	}
-	return ed.route[i]
+	return w.d.routeOf(ed)[i]
 }
 
 // Set sets the ith point.
 func (w BendWriter) Set(i int, p Point) bool {
 	ed, ok := w.route()
-	if !ok || w.d.locked || i < 0 || i >= len(ed.route) {
+	if !ok || w.d.locked || i < 0 || i >= int(ed.routeN) {
 		return false
 	}
 	if !point(p) {
 		w.d.dropRoute(ed)
 		return false
 	}
-	ed.route[i] = p
+	w.d.routeOf(ed)[i] = p
 	return true
 }
 
@@ -146,10 +165,11 @@ func (w BendWriter) Set(i int, p Point) bool {
 // built-in copy does, the two ranges overlapping or not.
 func (w BendWriter) Move(to, from, n int) bool {
 	ed, ok := w.route()
-	if !ok || w.d.locked || n < 0 || to < 0 || from < 0 || to+n > len(ed.route) || from+n > len(ed.route) {
+	if !ok || w.d.locked || n < 0 || to < 0 || from < 0 || to+n > int(ed.routeN) || from+n > int(ed.routeN) {
 		return false
 	}
-	copy(ed.route[to:to+n], ed.route[from:from+n])
+	r := w.d.routeOf(ed)
+	copy(r[to:to+n], r[from:from+n])
 	return true
 }
 
@@ -157,11 +177,11 @@ func (w BendWriter) Move(to, from, n int) bool {
 // they are now; the rest go unused until the slab is cleared.
 func (w BendWriter) Keep(n int) bool {
 	ed, ok := w.route()
-	if !ok || w.d.locked || n < 0 || n > len(ed.route) {
+	if !ok || w.d.locked || n < 0 || n > int(ed.routeN) {
 		return false
 	}
-	ed.route = ed.route[:n]
-	ed.Bends, ed.routed = ed.route, w.d.endsOf(ed)
+	ed.routeN, ed.shown = int32(n), true //nolint:gosec // at most the reservation
+	ed.routed = w.d.endsOf(ed)
 	return true
 }
 
@@ -173,7 +193,7 @@ func (d *Document) ClearBends() {
 	}
 	for i := range d.edges {
 		e := &d.edges[i]
-		if e.Live && (len(e.Bends) > 0 || e.LabelAt != 0) {
+		if e.Live && (len(d.bendsOf(e)) > 0 || e.LabelAt != 0) {
 			d.touchEdge(EdgeIndex(i)) //nolint:gosec // bounded by the capacity
 		}
 		d.dropRoute(e)
@@ -189,12 +209,13 @@ func (d *Document) carry(c VertexIndex, dx, dy float64) {
 	}
 	for i := range d.edges {
 		e := &d.edges[i]
-		if len(e.route) == 0 || !d.Within(e.From, c) || !d.Within(e.To, c) {
+		r := d.routeOf(e)
+		if len(r) == 0 || !d.Within(e.From, c) || !d.Within(e.To, c) {
 			continue
 		}
-		for j := range e.route {
-			e.route[j].X += dx
-			e.route[j].Y += dy
+		for j := range r {
+			r[j].X += dx
+			r[j].Y += dy
 		}
 		e.routed.from.X += dx
 		e.routed.from.Y += dy
@@ -221,16 +242,14 @@ func (d *Document) rebend() {
 
 func (d *Document) rebendEdge(i EdgeIndex) {
 	e := &d.edges[i]
-	var b []Point
+	shown := false
 	at := 0.0
 	if e.routed == d.endsOf(e) {
-		if len(e.route) > 0 {
-			b = e.route
-		}
+		shown = e.routeN > 0
 		at = e.labelT
 	}
-	if (b == nil) != (e.Bends == nil) || at != e.LabelAt {
-		e.Bends, e.LabelAt = b, at
+	if shown != e.shown || at != e.LabelAt {
+		e.shown, e.LabelAt = shown, at
 		if e.Live {
 			d.touchEdge(i)
 		}
@@ -254,7 +273,7 @@ func (d *Document) SetLabelAt(e EdgeIndex, t float64) bool {
 	}
 	ed := &d.edges[e]
 	now := d.endsOf(ed)
-	if len(ed.route) > 0 && ed.routed != now {
+	if ed.routeN > 0 && ed.routed != now {
 		return false // its route does not hold where its ends are
 	}
 	ed.routed, ed.labelT, ed.LabelAt = now, t, t

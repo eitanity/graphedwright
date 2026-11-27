@@ -6,7 +6,7 @@ package graphedwright
 // looking for from.
 func (d *Document) cycleThrough(from, to VertexIndex) error {
 	if from == to {
-		return refusal("edge would make a cycle: " + string(d.vertices[from].ID) + " → " + string(d.vertices[from].ID))
+		return refusal("edge would make a cycle: " + d.textString(d.vertices[from].id) + " → " + d.textString(d.vertices[from].id))
 	}
 	d.gen++
 	if d.gen == 0 {
@@ -60,17 +60,17 @@ func (d *Document) cycleError(from, to VertexIndex) error {
 			break
 		}
 	}
-	msg := "edge would make a cycle: " + string(d.vertices[from].ID)
+	msg := "edge would make a cycle: " + d.textString(d.vertices[from].id)
 	names := 0
 	for i := n - 1; i >= 0; i-- {
 		if names == maxCycleNames {
 			msg += " → …"
 			break
 		}
-		msg += " → " + string(d.vertices[d.stack[i]].ID)
+		msg += " → " + d.textString(d.vertices[d.stack[i]].id)
 		names++
 	}
-	return refusal(msg + " → " + string(d.vertices[from].ID))
+	return refusal(msg + " → " + d.textString(d.vertices[from].id))
 }
 
 // Unreachable lists the live vertices no root-kind vertex reaches, but

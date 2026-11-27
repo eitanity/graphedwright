@@ -155,7 +155,7 @@ func (d *Document) setParent(c Command) error {
 		return nil
 	}
 	d.seq++
-	d.record(entry{cmd: c, seq: d.seq, vertex: c.Vertex, prev: Command{To: v.Parent}})
+	d.record(entry{cmd: logOf(c), seq: d.seq, vertex: c.Vertex, prev: logged{To: v.Parent}})
 	d.putIn(c.Vertex, c.To)
 	return nil
 }

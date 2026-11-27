@@ -186,7 +186,7 @@ func Mount(el js.Value, d *gw.Document, opts Options, host Host) (*Handle, error
 	if opts.View {
 		mode = edit.View
 	}
-	h := &Handle{el: el, d: d, r: svg.New(), lay: layout.NewBudget(d.Caps(), opts.Dummies), layCaps: d.Caps(), dummies: opts.Dummies, host: host, patch: !opts.NoPatch, context: opts.Context, grid: opts.Grid, noExpand: opts.NoExpand, maxFollow: maxFollow, follow: opts.MaxFollow, hostEvents: opts.HostEvents}
+	h := &Handle{el: el, d: d, r: svg.New(), lay: layout.NewBudget(d.Caps(), opts.Dummies), layCaps: d.Caps(), dummies: opts.Dummies, host: host, patch: !opts.NoPatch, context: opts.Context, grid: opts.Grid, noExpand: opts.NoExpand, maxFollow: maxFollow, follow: opts.MaxFollow, hostEvents: opts.HostEvents, id: make([]byte, 0, len(opts.DocIDPrefix)+d.Caps().LabelBytes)}
 	h.opts.IDPrefix, h.opts.DocIDPrefix, h.opts.NoFullText = opts.IDPrefix, opts.DocIDPrefix, opts.NoFullText
 	h.ed = edit.New(d, mode, h.grid)
 	h.ed.SetExpand(!h.noExpand)
@@ -288,6 +288,9 @@ func (h *Handle) Load(d *gw.Document) error {
 	}
 	if c := d.Caps(); c != h.layCaps {
 		h.lay, h.layCaps = layout.NewBudget(c, h.dummies), c
+	}
+	if n := len(h.opts.DocIDPrefix) + d.Caps().LabelBytes; cap(h.id) < n {
+		h.id = make([]byte, 0, n)
 	}
 	if c := d.Caps(); c.Vertices != len(h.notesV) || c.Edges != len(h.notesE) {
 		h.notesV, h.notesE = make([]svg.Annotation, c.Vertices), make([]svg.Annotation, c.Edges)

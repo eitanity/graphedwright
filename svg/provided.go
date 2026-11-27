@@ -345,7 +345,7 @@ func portOn(d *gw.Document, i gw.VertexIndex, p gw.PortIndex) gw.Point {
 	// The point across the vertex from the port, on the line in: inside
 	// unless the line misses the shape, when the port stays on the box.
 	in := q
-	switch turnSide(v.Ports().At(int(p)).Side, turn) {
+	switch turnSide(v.Ports().Side(int(p)), turn) {
 	case gw.Left, gw.Right:
 		in.X = v.Pos().X
 	case gw.Top, gw.Bottom:

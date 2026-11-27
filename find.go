@@ -47,31 +47,31 @@ func (d *Document) FindCount(text string) int {
 // holds the text.
 func (d *Document) matches(i int, text string) bool {
 	v := &d.vertices[i]
-	return v.Live && (holdsFolded(v.Label, text) || holdsFolded(string(v.ID), text))
+	return v.Live && (holdsFolded(d.textOf(v.label), text) || holdsFolded(d.textOf(v.id), text))
 }
 
 // holdsFolded reports whether s holds sub, their cases folded, as
 // strings.EqualFold compares.
-func holdsFolded(s, sub string) bool {
+func holdsFolded(s []byte, sub string) bool {
 	// bound: every rune start of s
 	for i := 0; i < len(s); {
 		if prefixFolded(s[i:], sub) {
 			return true
 		}
-		_, w := utf8.DecodeRuneInString(s[i:])
+		_, w := utf8.DecodeRune(s[i:])
 		i += w
 	}
 	return false
 }
 
 // prefixFolded reports whether s starts with p, their cases folded.
-func prefixFolded(s, p string) bool {
+func prefixFolded(s []byte, p string) bool {
 	// bound: the runes of p
 	for p != "" {
-		if s == "" {
+		if len(s) == 0 {
 			return false
 		}
-		a, wa := utf8.DecodeRuneInString(s)
+		a, wa := utf8.DecodeRune(s)
 		b, wb := utf8.DecodeRuneInString(p)
 		if !sameFolded(a, b) {
 			return false

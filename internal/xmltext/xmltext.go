@@ -59,10 +59,18 @@ func (o *Writer) Bytes(b []byte) {
 	}
 }
 
+// chars is text held as a string or as bytes.
+type chars interface{ ~string | ~[]byte }
+
 // Text writes a string escaped for element content.
-func (o *Writer) Text(s string) {
+func (o *Writer) Text(s string) { text(o, s) }
+
+// TextBytes writes bytes escaped for element content, as Text does.
+func (o *Writer) TextBytes(b []byte) { text(o, b) }
+
+func text[T chars](o *Writer, s T) {
 	for i := 0; i < len(s); i++ {
-		if Nonchar(s, i) {
+		if nonchar(s, i) {
 			i += 2
 			continue
 		}
@@ -73,7 +81,9 @@ func (o *Writer) Text(s string) {
 // Nonchar reports whether U+FFFE or U+FFFF starts at byte i, which XML
 // cannot carry; like the controls, the document refuses them and the
 // writer drops any that get past.
-func Nonchar(s string, i int) bool {
+func Nonchar(s string, i int) bool { return nonchar(s, i) }
+
+func nonchar[T chars](s T, i int) bool {
 	return s[i] == 0xef && i+2 < len(s) && s[i+1] == 0xbf && s[i+2] >= 0xbe
 }
 
@@ -98,9 +108,15 @@ func (o *Writer) TextByte(c byte) {
 }
 
 // Attr writes a string escaped for a double-quoted attribute value.
-func (o *Writer) Attr(s string) {
+func (o *Writer) Attr(s string) { attr(o, s) }
+
+// AttrBytes writes bytes escaped for a double-quoted attribute value,
+// as Attr does.
+func (o *Writer) AttrBytes(b []byte) { attr(o, b) }
+
+func attr[T chars](o *Writer, s T) {
 	for i := 0; i < len(s); i++ {
-		if Nonchar(s, i) {
+		if nonchar(s, i) {
 			i += 2
 			continue
 		}
@@ -126,7 +142,12 @@ func (o *Writer) Attr(s string) {
 // Name writes a string as a token for a class or an attribute name:
 // letters, digits, '-' and '_' pass, anything else becomes '_', so a
 // host's kind name cannot break the markup or split into two classes.
-func (o *Writer) Name(s string) {
+func (o *Writer) Name(s string) { name(o, s) }
+
+// NameBytes writes bytes as a token, as Name does.
+func (o *Writer) NameBytes(b []byte) { name(o, b) }
+
+func name[T chars](o *Writer, s T) {
 	for i := 0; i < len(s); i++ {
 		c := s[i]
 		if c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_' {

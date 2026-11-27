@@ -114,7 +114,7 @@ throws. The first argument of every call after `create` is the handle
 |---|---|
 | `schema` | a schema's name (`"basic"`, `"use-case"`, `"threat-model"`, `"state-machine"` or one registered), or a schema object; `"basic"` by default |
 | `mode` | `"edit"` (the default) or `"view"` |
-| `caps` | capacities: `vertices`, `edges`, `portsPerVertex`, `attrsPerElement`, `attrs`, `labelBytes`, `undoDepth`, `undoLayouts`, `bendsPerEdge`; any left out take their defaults ([Concepts](concepts.md#capacities)) |
+| `caps` | capacities: `vertices`, `edges`, `portsPerVertex`, `attrsPerElement`, `attrs`, `labelBytes`, `textBytes`, `undoDepth`, `undoLayouts`, `bendsPerEdge`; any left out take their defaults ([Concepts](concepts.md#capacities)) |
 | `grid` | the snap and nudge step, 8 by default; kept when a document is loaded |
 | `patch` | `false` redraws everything on every change instead of only what changed |
 | `expand` | `false` stops the overlay drawing in full the cut texts of the shape under the pointer |

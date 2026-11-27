@@ -150,3 +150,23 @@ func named(specs gw.AttrSpecList, key string) bool {
 	}
 	return false
 }
+
+// EditText is the text the host's input starts with while the state is
+// EditingText: the label of the element being edited, or, when its kind
+// names an EditAttr, that attribute's value. Done, the text is set where
+// it came from.
+func (e *Editor) EditText() string {
+	if e.g.Activity() != EditingText {
+		return ""
+	}
+	if key := e.editAttr(); key != "" {
+		if e.editV != gw.None {
+			return e.d.Vertex(e.editV).Attrs().Value(key)
+		}
+		return e.d.Edge(e.editE).Attrs().Value(key)
+	}
+	if e.editV != gw.None {
+		return e.d.Vertex(e.editV).Label()
+	}
+	return e.d.Edge(e.editE).Label()
+}

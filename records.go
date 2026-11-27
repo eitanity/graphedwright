@@ -13,7 +13,7 @@ func (d *Document) Vertex(v VertexIndex) VertexView {
 	if v < 0 || int(v) >= len(d.vertices) {
 		return VertexView{}
 	}
-	return VertexView{&d.vertices[v], d}
+	return VertexView{&d.vertices[v], d, v}
 }
 
 // Edge reads the edge at the index, live or a tombstone; out of range,
@@ -30,17 +30,29 @@ func (d *Document) Edge(e EdgeIndex) EdgeView {
 type VertexView struct {
 	x *vertex
 	d *Document
+	i VertexIndex
 }
 
 // Valid reports whether the view names a vertex index in use.
 func (v VertexView) Valid() bool { return v.x != nil }
 
-// ID is the vertex's ID.
+// ID is the vertex's ID, made a string, which allocates: the renderer
+// and the editor read CopyID.
 func (v VertexView) ID() ID {
 	if v.x == nil {
 		return ""
 	}
-	return v.x.ID
+	return ID(v.d.textString(v.x.id))
+}
+
+// CopyID copies the vertex's ID into dst, as much as its capacity
+// holds, and returns the part written: a buffer of the document's
+// LabelBytes holds any ID.
+func (v VertexView) CopyID(dst []byte) []byte {
+	if v.x == nil {
+		return dst[:0]
+	}
+	return into(dst, v.d.textOf(v.x.id))
 }
 
 // Kind is the vertex's kind, an index into the document's Kinds.
@@ -51,12 +63,23 @@ func (v VertexView) Kind() KindIndex {
 	return v.x.Kind
 }
 
-// Label is the label as set.
+// Label is the label as set, made a string, which allocates: the
+// renderer and the editor read CopyLabel.
 func (v VertexView) Label() string {
 	if v.x == nil {
 		return ""
 	}
-	return v.x.Label
+	return v.d.textString(v.x.label)
+}
+
+// CopyLabel copies the label as set into dst, as much as its capacity
+// holds, and returns the part written: a buffer of the document's
+// LabelBytes holds any label.
+func (v VertexView) CopyLabel(dst []byte) []byte {
+	if v.x == nil {
+		return dst[:0]
+	}
+	return into(dst, v.d.textOf(v.x.label))
 }
 
 // Pos is the vertex's centre.
@@ -89,7 +112,7 @@ func (v VertexView) Ports() PortList {
 	if v.x == nil {
 		return PortList{}
 	}
-	return PortList{v.x.Ports}
+	return v.d.portList(v.i)
 }
 
 // Attrs are the attributes the vertex carries.
@@ -128,12 +151,21 @@ type EdgeView struct {
 // Valid reports whether the view names an edge index in use.
 func (e EdgeView) Valid() bool { return e.x != nil }
 
-// ID is the edge's ID.
+// ID is the edge's ID, made a string, which allocates: the renderer
+// and the editor read CopyID.
 func (e EdgeView) ID() ID {
 	if e.x == nil {
 		return ""
 	}
-	return e.x.ID
+	return ID(e.d.textString(e.x.id))
+}
+
+// CopyID copies the edge's ID into dst, as VertexView.CopyID does.
+func (e EdgeView) CopyID(dst []byte) []byte {
+	if e.x == nil {
+		return dst[:0]
+	}
+	return into(dst, e.d.textOf(e.x.id))
 }
 
 // Kind is the edge's kind, an index into the document's Kinds.
@@ -176,12 +208,22 @@ func (e EdgeView) ToPort() PortIndex {
 	return e.x.ToPort
 }
 
-// Label is the label as set.
+// Label is the label as set, made a string, which allocates: the
+// renderer and the editor read CopyLabel.
 func (e EdgeView) Label() string {
 	if e.x == nil {
 		return ""
 	}
-	return e.x.Label
+	return e.d.textString(e.x.label)
+}
+
+// CopyLabel copies the label as set into dst, as VertexView.CopyLabel
+// does.
+func (e EdgeView) CopyLabel(dst []byte) []byte {
+	if e.x == nil {
+		return dst[:0]
+	}
+	return into(dst, e.d.textOf(e.x.label))
 }
 
 // Attrs are the attributes the edge carries.
@@ -208,7 +250,7 @@ func (e EdgeView) Bends() PointList {
 	if e.x == nil {
 		return PointList{}
 	}
-	return PointList{s: e.x.Bends}
+	return PointList{s: e.d.bendsOf(e.x)}
 }
 
 // LabelAt is where along its route the edge's label is drawn, as a
@@ -220,4 +262,23 @@ func (e EdgeView) LabelAt() float64 {
 		return 0
 	}
 	return e.x.LabelAt
+}
+
+// LabelLines is the size of the vertex's label as its kind's format
+// draws it: the characters of its widest line and its lines
+// (LabelLines), read in place.
+func (v VertexView) LabelLines() (widest, lines int) {
+	if v.x == nil {
+		return 0, 1
+	}
+	return LabelLines(v.d.kinds.vertex[v.x.Kind].LabelFormat, v.d.textOf(v.x.label), v.d.attrList(v.x.attrs))
+}
+
+// LabelChars is the number of characters of the edge's label as set,
+// read in place.
+func (e EdgeView) LabelChars() int {
+	if e.x == nil {
+		return 0
+	}
+	return runes(e.d.textOf(e.x.label))
 }

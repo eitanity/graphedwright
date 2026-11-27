@@ -13,6 +13,13 @@ type Kinds struct {
 	connected bool
 	shapes    []shape
 	anyTurns  bool // a vertex kind's shape turns with the flow
+
+	// The key and value of every attribute with a default, as bytes a
+	// document's elements name (kindText), the vertex kinds' first and
+	// then the edge kinds', and where each kind's start.
+	defBytes []byte
+	defs     []text
+	defAt    []int32
 }
 
 // Compile checks a schema and copies it. It refuses a schema without a
@@ -43,7 +50,49 @@ func Compile(s Schema) (*Kinds, error) {
 		e.Attrs = cloneSpecs(e.Attrs)
 		k.edge[i] = e
 	}
+	k.compileDefaults()
 	return k, nil
+}
+
+// compileDefaults copies the key and value of every attribute with a
+// default into the kinds' bytes, naming each as a kind's text.
+func (k *Kinds) compileDefaults() {
+	n, room := 0, 0
+	for i := range k.vertex {
+		a, b := defaults(k.vertex[i].Attrs)
+		n, room = n+a, room+b
+	}
+	for i := range k.edge {
+		a, b := defaults(k.edge[i].Attrs)
+		n, room = n+a, room+b
+	}
+	k.defBytes = make([]byte, 0, room)
+	k.defs = make([]text, 0, 2*n)
+	k.defAt = make([]int32, 0, len(k.vertex)+len(k.edge)+1)
+	for i := range k.vertex {
+		k.kindDefaults(k.vertex[i].Attrs)
+	}
+	for i := range k.edge {
+		k.kindDefaults(k.edge[i].Attrs)
+	}
+	k.defAt = append(k.defAt, int32(len(k.defs))) //nolint:gosec // bounded by the schema
+}
+
+// kindDefaults adds one kind's defaults, after where they start.
+func (k *Kinds) kindDefaults(specs []AttrSpec) {
+	k.defAt = append(k.defAt, int32(len(k.defs))) //nolint:gosec // bounded by the schema
+	for _, s := range specs {
+		if s.Default != "" {
+			k.defs = append(k.defs, k.defText(s.Key), k.defText(s.Default))
+		}
+	}
+}
+
+// defText copies s into the kinds' bytes as a kind's text.
+func (k *Kinds) defText(s string) text {
+	t := text{at: kindText | uint32(len(k.defBytes)), n: uint32(len(s))} //nolint:gosec // a schema's text, far below 2^31
+	k.defBytes = append(k.defBytes, s...)
+	return t
 }
 
 // clonePorts is a copy of ports, nil for none.
@@ -94,7 +143,10 @@ func (k *Kinds) fits(caps Caps) error {
 		if len(v.Attrs) > caps.AttrsPerElement {
 			return schemaError(where, itoa(len(v.Attrs))+" attributes exceed the limit of "+itoa(caps.AttrsPerElement))
 		}
-		if n := defaults(v.Attrs); n > caps.Attrs {
+		if err := longText(v, caps.LabelBytes); err != nil {
+			return err
+		}
+		if n, _ := defaults(v.Attrs); n > caps.Attrs {
 			return schemaError(where, itoa(n)+" attributes with defaults exceed the document's "+itoa(caps.Attrs))
 		}
 	}
@@ -102,8 +154,33 @@ func (k *Kinds) fits(caps Caps) error {
 		if len(e.Attrs) > caps.AttrsPerElement {
 			return schemaError("edge kind "+strconv.Quote(e.Name), itoa(len(e.Attrs))+" attributes exceed the limit of "+itoa(caps.AttrsPerElement))
 		}
-		if n := defaults(e.Attrs); n > caps.Attrs {
+		if err := longDefault("edge kind ", e.Name, e.Attrs, caps.LabelBytes); err != nil {
+			return err
+		}
+		if n, _ := defaults(e.Attrs); n > caps.Attrs {
 			return schemaError("edge kind "+strconv.Quote(e.Name), itoa(n)+" attributes with defaults exceed the document's "+itoa(caps.Attrs))
+		}
+	}
+	return nil
+}
+
+// longText refuses a vertex kind with a port name, or an attribute's
+// key or default, longer than the label limit.
+func longText(v VertexKind, limit int) error {
+	for _, p := range v.Ports {
+		if len(p.Name) > limit {
+			return schemaError("vertex kind "+strconv.Quote(v.Name), "port "+strconv.Quote(p.Name)+" is longer than the label limit of "+itoa(limit)+" bytes")
+		}
+	}
+	return longDefault("vertex kind ", v.Name, v.Attrs, limit)
+}
+
+// longDefault refuses an attribute whose key or default is longer than
+// the label limit, which every text a document holds is within.
+func longDefault(what, name string, specs []AttrSpec, limit int) error {
+	for _, s := range specs {
+		if len(s.Key) > limit || len(s.Default) > limit {
+			return schemaError(what+strconv.Quote(name), "attribute "+strconv.Quote(s.Key)+" or its default is longer than the label limit of "+itoa(limit)+" bytes")
 		}
 	}
 	return nil
@@ -213,7 +290,7 @@ func (v VertexKindView) Ports() PortList {
 	if v.k == nil {
 		return PortList{}
 	}
-	return PortList{v.k.Ports}
+	return PortList{s: v.k.Ports}
 }
 
 // Attrs are the specifications of the attributes the kind takes.

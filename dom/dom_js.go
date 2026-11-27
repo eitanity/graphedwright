@@ -286,7 +286,7 @@ func capsOption(opts js.Value) gw.Caps {
 	c := get(opts, "caps")
 	return gw.Caps{
 		Vertices: count(c, "vertices"), Edges: count(c, "edges"), PortsPerVertex: count(c, "portsPerVertex"),
-		AttrsPerElement: count(c, "attrsPerElement"), Attrs: count(c, "attrs"), LabelBytes: count(c, "labelBytes"), UndoDepth: count(c, "undoDepth"),
+		AttrsPerElement: count(c, "attrsPerElement"), Attrs: count(c, "attrs"), LabelBytes: count(c, "labelBytes"), TextBytes: count(c, "textBytes"), UndoDepth: count(c, "undoDepth"),
 		UndoLayouts: count(c, "undoLayouts"), BendsPerEdge: count(c, "bendsPerEdge"),
 	}
 }

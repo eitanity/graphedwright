@@ -23,6 +23,7 @@ func (d *Document) Reset(kinds *Kinds) error {
 	case len(kinds.vertex) > cap(d.kindCount):
 		return errResetKinds
 	}
+
 	if err := kinds.fits(d.caps); err != nil {
 		return err
 	}
@@ -34,6 +35,8 @@ func (d *Document) Reset(kinds *Kinds) error {
 	d.vertices, d.edges = d.vertices[:0], d.edges[:0]
 	clear(d.portSlab)
 	d.attrClear()
+	d.textClear()
+	clear(d.host.ids)
 	d.bendN = 0
 	d.kinds = kinds
 	d.kindCount = d.kindCount[:len(kinds.vertex)]

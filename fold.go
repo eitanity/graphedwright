@@ -26,7 +26,7 @@ func (d *Document) fold(c Command) error {
 		return refusal("container " + d.vertexName(c.Vertex) + " is not folded")
 	}
 	d.seq++
-	d.record(entry{cmd: c, seq: d.seq, vertex: c.Vertex})
+	d.record(entry{cmd: logOf(c), seq: d.seq, vertex: c.Vertex})
 	d.setFolded(c.Vertex, folding)
 	return nil
 }

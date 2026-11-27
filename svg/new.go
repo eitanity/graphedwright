@@ -18,6 +18,18 @@ var Stylesheet string
 // ever makes.
 func New() *Renderer { return &Renderer{o: newOut()} }
 
+// room makes the text buffers of a document's label capacity, when
+// those it has are smaller: once, at the first render of a document
+// with more room than the last. It is kept out of line, so that the
+// buffers are made here and not in the render that calls it.
+//
+//go:noinline
+func (r *Renderer) room(d *gw.Document) {
+	if n := d.Caps().LabelBytes; cap(r.lab) < n {
+		r.lab, r.comp, r.scratch = make([]byte, 0, n), make([]byte, 0, n), make([]byte, 0, n)
+	}
+}
+
 // newOut makes an output buffer.
 func newOut() *out { return xmltext.New() }
 

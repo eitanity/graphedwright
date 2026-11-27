@@ -246,7 +246,7 @@ func acrossSide(box, c gw.Viewport) bool {
 func titleBox(d *gw.Document, v gw.VertexView) gw.Viewport {
 	b := vertexBox(v)
 	kind := d.Kinds().Vertex(v.Kind())
-	runes, lines := gw.LabelLines(kind.LabelFormat(), v.Label(), v.Attrs())
+	runes, lines := v.LabelLines()
 	w := float64(float64(runes) * defaultCharWidth)
 	if k := runeCount(kind.Keyword()); k > 0 {
 		w += float64(float64(k)*float64(defaultCharWidth*0.9)) + defaultCharWidth/2

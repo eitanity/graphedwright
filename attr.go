@@ -69,7 +69,7 @@ func (d *Document) attrWhere(c Command) string {
 	if c.Vertex != None {
 		return "vertex " + d.vertexName(c.Vertex)
 	}
-	return "edge " + strconv.Quote(string(d.edges[c.Edge].ID))
+	return "edge " + strconv.Quote(d.textString(d.edges[c.Edge].id))
 }
 
 // checkAttr applies the kind's specification to a value: a number must
@@ -132,31 +132,41 @@ func joinChoices(choices []string) string {
 }
 
 // writeAttr sets, adds or removes the attribute in the element's chain
-// and returns the log entry recording what was there. An empty value
-// removes. Refused, it changes nothing.
+// and returns the log entry recording what was there, the text it names
+// in the pool. An empty value removes. Refused, it changes nothing.
 func (d *Document) writeAttr(ch *attrChain, c Command) (entry, error) {
-	en := entry{cmd: c}
-	if at, slot := d.attrFind(*ch, c.Key); slot != noSlot {
+	en := entry{cmd: logOf(c)}
+	at, slot := d.attrFind(*ch, c.Key)
+	if slot == noSlot && c.Value == "" {
+		return en, nil
+	}
+	need := textRoomFor(c.Value)
+	if slot == noSlot {
+		if int(ch.n) == d.caps.AttrsPerElement {
+			return en, refusal("attribute limit " + itoa(d.caps.AttrsPerElement) + " reached on " + d.attrWhere(c))
+		}
+		if !d.attrRoom(1) {
+			return en, d.attrsFull(d.attrWhere(c))
+		}
+		need += textRoomFor(c.Key)
+	}
+	if !d.textRoom(need) {
+		return en, d.textFull("attribute " + strconv.Quote(c.Key) + " of " + d.attrWhere(c))
+	}
+	if slot != noSlot {
 		en.hadAttr, en.at = true, at
-		en.prev = Command{Value: d.attrPool[slot].a.Value}
+		en.cmd.Key, en.prev.Value = d.attrPool[slot].key, d.attrPool[slot].val
 		if c.Value == "" {
 			d.attrRemoveAt(ch, at)
 			return en, nil
 		}
-		d.attrPool[slot].a.Value = c.Value
+		en.cmd.Value = d.textPut(c.Value)
+		d.attrPool[slot].val = en.cmd.Value
 		return en, nil
-	}
-	if c.Value == "" {
-		return en, nil
-	}
-	if int(ch.n) == d.caps.AttrsPerElement {
-		return en, refusal("attribute limit " + itoa(d.caps.AttrsPerElement) + " reached on " + d.attrWhere(c))
-	}
-	if !d.attrRoom(1) {
-		return en, d.attrsFull(d.attrWhere(c))
 	}
 	en.at = int(ch.n)
-	d.attrPush(ch, Attr{Key: c.Key, Value: c.Value})
+	en.cmd.Key, en.cmd.Value = d.textPut(c.Key), d.textPut(c.Value)
+	d.attrPush(ch, en.cmd.Key, en.cmd.Value)
 	return en, nil
 }
 
@@ -176,20 +186,29 @@ func (d *Document) chainOf(en entry) *attrChain {
 func (d *Document) undoAttr(en entry) {
 	ch := d.chainOf(en)
 	switch {
-	case en.hadAttr && en.cmd.Value != "":
-		d.attrPool[d.attrAt(*ch, en.at)].a.Value = en.prev.Value
+	case en.hadAttr && en.cmd.Value.n != 0:
+		d.attrPool[d.attrAt(*ch, en.at)].val = en.prev.Value
 	case en.hadAttr:
 		if d.attrRoom(1) {
-			d.attrInsertAt(ch, en.at, Attr{Key: en.cmd.Key, Value: en.prev.Value})
+			d.attrInsertAt(ch, en.at, en.cmd.Key, en.prev.Value)
 		}
-	case en.cmd.Value != "":
+	case en.cmd.Value.n != 0:
 		d.attrRemoveAt(ch, en.at)
 	}
 }
 
-// redoAttr applies the entry's command again without logging.
+// redoAttr applies the entry's command again without logging, with the
+// text the log names. Redone in order, the slot it takes is free.
 func (d *Document) redoAttr(en entry) {
-	// discarded: the command was applied once, with the attributes and
-	// the pool as they are again now, so it applies again.
-	_, _ = d.writeAttr(d.chainOf(en), en.cmd)
+	ch := d.chainOf(en)
+	switch {
+	case en.hadAttr && en.cmd.Value.n != 0:
+		d.attrPool[d.attrAt(*ch, en.at)].val = en.cmd.Value
+	case en.hadAttr:
+		d.attrRemoveAt(ch, en.at)
+	case en.cmd.Value.n != 0:
+		if d.attrRoom(1) {
+			d.attrInsertAt(ch, en.at, en.cmd.Key, en.cmd.Value)
+		}
+	}
 }

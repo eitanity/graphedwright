@@ -536,22 +536,26 @@ func (h *Handle) patchElements(ch gw.Change) {
 		if h.d.Kinds().Vertex(h.d.Vertex(v).Kind()).Container() {
 			group = ":scope > g.containers"
 		}
-		h.patchOne(string(h.d.Vertex(v).ID()), h.d.Vertex(v).Live(), group)
+		n := copy(h.id[:cap(h.id)], h.opts.DocIDPrefix)
+		h.id = h.id[:n+len(h.d.Vertex(v).CopyID(h.id[n:n]))]
+		h.patchOne(h.d.Vertex(v).Live(), group)
 	}
 	for _, e := range ch.Edges {
 		h.buf.Reset()
 		if err := h.r.RenderEdge(h.d, h.opts, e, &h.buf); err != nil {
 			continue
 		}
-		h.patchOne(string(h.d.Edge(e).ID()), h.d.Edge(e).Live(), ":scope > g.edges")
+		n := copy(h.id[:cap(h.id)], h.opts.DocIDPrefix)
+		h.id = h.id[:n+len(h.d.Edge(e).CopyID(h.id[n:n]))]
+		h.patchOne(h.d.Edge(e).Live(), ":scope > g.edges")
 	}
 }
 
 // patchOne puts the rendered fragment in h.buf in place of the element
-// with the id, removes the element when the fragment is a tombstone's,
-// or appends it to the group, a child of the SVG root, when it is new.
-func (h *Handle) patchOne(id string, live bool, group string) {
-	h.id = append(append(h.id[:0], h.opts.DocIDPrefix...), id...)
+// whose id, prefixed, is in h.id, removes the element when the fragment
+// is a tombstone's, or appends it to the group, a child of the SVG root,
+// when it is new.
+func (h *Handle) patchOne(live bool, group string) {
 	h.sel = appendIDSelector(h.sel[:0], h.id)
 	el := h.svgEl.Call("querySelector", string(h.sel))
 	switch {

@@ -37,6 +37,8 @@ func (d *Document) Grow(caps Caps) (*Document, error) {
 	n.nextVertexID, n.nextEdgeID, n.seq = d.nextVertexID, d.nextEdgeID, d.seq
 	n.bendGen, n.layouts, n.gen, n.stamp, n.resized = d.bendGen, d.layouts, d.gen, d.stamp, d.resized
 	copy(n.kindCount, d.kindCount)
+	copy(n.textPool, d.textPool[:d.textN])
+	n.textN = d.textN
 	n.growVertices(d)
 	n.growEdges(d)
 	copy(n.attrPool, d.attrPool[:d.attrTop])
@@ -46,7 +48,7 @@ func (d *Document) Grow(caps Caps) (*Document, error) {
 	n.growScratch(d)
 	if d.host.store != nil {
 		n.host.store = d.host.store
-		n.host.ids = append(make([]ID, 0, caps.Vertices+caps.Edges), d.host.ids...)
+		n.host.ids = append(make([]text, 0, caps.Vertices+caps.Edges), d.host.ids...)
 	}
 	// The new document holds the log's host changes now: this one lets
 	// go of them without telling the store, and of the store.
@@ -60,7 +62,7 @@ func (d *Document) Grow(caps Caps) (*Document, error) {
 func (c Caps) holds(o Caps) bool {
 	return c.Vertices >= o.Vertices && c.Edges >= o.Edges &&
 		c.PortsPerVertex >= o.PortsPerVertex && c.AttrsPerElement >= o.AttrsPerElement && c.Attrs >= o.Attrs &&
-		c.LabelBytes >= o.LabelBytes && c.UndoDepth >= o.UndoDepth &&
+		c.LabelBytes >= o.LabelBytes && c.TextBytes >= o.TextBytes && c.UndoDepth >= o.UndoDepth &&
 		c.UndoLayouts >= o.UndoLayouts && c.BendsPerEdge >= o.BendsPerEdge
 }
 
@@ -70,11 +72,8 @@ func (d *Document) growVertices(o *Document) {
 	d.vertices = d.vertices[:len(o.vertices)]
 	// bound: the other document's vertices, within this one's capacity
 	for i := range o.vertices {
-		v := o.vertices[i]
-		ports := d.portSlab[i*d.caps.PortsPerVertex : i*d.caps.PortsPerVertex+len(v.Ports)]
-		copy(ports, v.Ports)
-		v.Ports = ports
-		d.vertices[i] = v
+		d.vertices[i] = o.vertices[i]
+		copy(d.portSlab[i*d.caps.PortsPerVertex:], o.ownPorts(VertexIndex(i))) //nolint:gosec // bounded by the capacity
 	}
 	copy(d.outHead, o.outHead)
 	copy(d.inHead, o.inHead)
@@ -87,15 +86,10 @@ func (d *Document) growEdges(o *Document) {
 	// bound: the other document's edges, within this one's capacity
 	for i := range o.edges {
 		e := o.edges[i]
-		if e.route != nil {
-			r := d.bendSlab[d.bendN : d.bendN+len(e.route) : d.bendN+len(e.route)]
-			copy(r, e.route)
-			d.bendN += len(r)
-			shown := e.Bends != nil
-			e.route, e.Bends = r, nil
-			if shown {
-				e.Bends = r
-			}
+		if e.routeOn {
+			copy(d.bendSlab[d.bendN:], o.routeOf(&e))
+			e.routeAt = int32(d.bendN) //nolint:gosec // within the slab
+			d.bendN += int(e.routeN)
 		}
 		d.edges[i] = e
 	}
@@ -109,11 +103,10 @@ func (d *Document) growLog(o *Document) {
 	l, ol := &d.log, &o.log
 	// bound: the entries kept, at most the other log's depth
 	for i := 0; i < ol.n; i++ {
-		e := ol.entries[(ol.start+i)%len(ol.entries)]
-		if e.ports != nil {
-			p := l.portsFor(i, len(e.ports))
-			copy(p, e.ports)
-			e.ports = p
+		at := (ol.start + i) % len(ol.entries)
+		e := ol.entries[at]
+		if e.cmd.Op == SetPorts {
+			copy(l.portsFor(i, int(e.ports)), ol.portsFor(at, int(e.ports)))
 		}
 		l.entries[i] = e
 	}

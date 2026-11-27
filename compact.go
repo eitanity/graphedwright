@@ -71,9 +71,7 @@ func (d *Document) compact() {
 // moving within their slabs.
 func (d *Document) moveVertex(i, n int) {
 	v := d.vertices[i]
-	ports := d.portSlab[n*d.caps.PortsPerVertex : n*d.caps.PortsPerVertex+len(v.Ports)]
-	copy(ports, v.Ports)
-	v.Ports = ports
+	copy(d.portSlab[n*d.caps.PortsPerVertex:], d.ownPorts(VertexIndex(i))) //nolint:gosec // bounded by the capacity
 	d.vertices[n] = v
 }
 

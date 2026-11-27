@@ -42,7 +42,7 @@ func NoteRoom(k VertexKindView) float64 {
 // NextLine splits off the first line of a compartment's value or a
 // label: a line ends at a line feed, a carriage return, or the two
 // together, which is one break; rest is empty after the last line.
-func NextLine(s string) (line, rest string, more bool) {
+func NextLine[T Chars](s T) (line, rest T, more bool) {
 	// bound: the string
 	for i := 0; i < len(s); i++ {
 		switch s[i] {
@@ -55,7 +55,7 @@ func NextLine(s string) (line, rest string, more bool) {
 			return s[:i], s[i+1:], true
 		}
 	}
-	return s, "", false
+	return s, s[len(s):], false
 }
 
 // AttrValue is the value of the attribute with the key, or empty.
@@ -146,15 +146,15 @@ func (d *Document) fitted(i VertexIndex, own Size) Size {
 	kind := &d.kinds.vertex[v.Kind]
 	h, w, shown := d.TitleHeight(i), 0.0, false
 	for _, key := range kind.Compartments {
-		val := d.attrList(v.attrs).Value(key)
-		if val == "" {
+		val, _ := d.attrList(v.attrs).valueOf(key)
+		if len(val) == 0 {
 			continue
 		}
 		shown = true
 		lines := 0
 		// bound: the value's lines, at most its length
 		for more := true; more; {
-			var line string
+			var line []byte
 			line, val, more = NextLine(val)
 			lines++
 			w = max(w, float64(float64(runes(line))*CharWidth)+2*CompartmentInset)
@@ -185,8 +185,8 @@ func (d *Document) fitContent(i VertexIndex) {
 	d.touchEdgesAt(i)
 }
 
-// runes counts the characters of a string.
-func runes(s string) int {
+// runes counts the characters of a text.
+func runes[T Chars](s T) int {
 	n := 0
 	// bound: the string
 	for i := 0; i < len(s); i++ {
@@ -203,7 +203,7 @@ func runes(s string) int {
 func (d *Document) ShowsCompartments(v VertexIndex) bool {
 	x := &d.vertices[v]
 	for _, key := range d.kinds.vertex[x.Kind].Compartments {
-		if d.attrList(x.attrs).Value(key) != "" {
+		if d.attrList(x.attrs).HasValue(key) {
 			return true
 		}
 	}

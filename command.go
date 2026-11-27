@@ -309,7 +309,7 @@ func (d *Document) Parallel(e EdgeIndex) (k, n int) {
 // lane reports whether an edge runs in a lane: no bends and no ports,
 // and not between a container and what it holds.
 func (d *Document) lane(e *edge) bool {
-	return len(e.Bends) == 0 && e.FromPort == None && e.ToPort == None && d.Enclosing(e.From, e.To) == 0
+	return len(d.bendsOf(e)) == 0 && e.FromPort == None && e.ToPort == None && d.Enclosing(e.From, e.To) == 0
 }
 
 // checkLabel refuses a label past the byte limit or one XML cannot
@@ -339,7 +339,7 @@ func (d *Document) addVertex(c Command) error {
 	if err := d.checkID(c.ID); err != nil {
 		return err
 	}
-	if c.ID != "" && d.idUsed(c.ID) {
+	if c.ID != "" && idUsed(d, c.ID) {
 		return refusal("id " + strconv.Quote(string(c.ID)) + " already used")
 	}
 	if !point(c.Pos) {
@@ -348,29 +348,32 @@ func (d *Document) addVertex(c Command) error {
 	if c.Size != (Size{}) && (!extent(c.Size.W) || !extent(c.Size.H)) {
 		return refusal(sizeRule)
 	}
-	if !d.attrRoom(defaults(kind.Attrs)) {
+	slots, _ := defaults(kind.Attrs)
+	if !d.attrRoom(slots) {
 		return d.attrsFull("a vertex of kind " + strconv.Quote(kind.Name))
+	}
+	if !d.textRoom(idRoom(c.ID) + textRoomFor(c.Text)) {
+		return d.textFull("a vertex of kind " + strconv.Quote(kind.Name))
 	}
 	n := len(d.vertices)
 	d.vertices = d.vertices[:n+1]
 	v := &d.vertices[n]
-	*v = vertex{ID: c.ID, Kind: c.Kind, Label: c.Text, Pos: c.Pos, Size: c.Size, Live: true, Parent: None}
-	if v.ID == "" {
-		v.ID = d.mintVertexID()
+	*v = vertex{Kind: c.Kind, label: d.textPut(c.Text), Pos: c.Pos, Size: c.Size, Live: true, Parent: None}
+	v.id = d.textPut(string(c.ID))
+	if c.ID == "" {
+		v.id = d.mintID('v', &d.nextVertexID)
 	}
 	if v.Size == (Size{}) {
 		v.Size = d.NewSize(c.Kind)
 	} else if kind.Container || len(kind.Compartments) > 0 {
 		v.Min = v.Size
 	}
-	v.Ports = d.portSlab[n*d.caps.PortsPerVertex : n*d.caps.PortsPerVertex+len(kind.Ports)]
-	copy(v.Ports, kind.Ports)
-	d.attrDefaults(&v.attrs, kind.Attrs)
+	d.attrDefaults(&v.attrs, vertexDefaults(c.Kind))
 	d.outHead[n], d.inHead[n] = None, None
 	d.kindCount[c.Kind]++
 	d.seq++
-	d.record(entry{cmd: c, seq: d.seq, vertex: VertexIndex(n)}) //nolint:gosec // bounded by the capacity
-	d.touchVertex(VertexIndex(n))                               //nolint:gosec // bounded by the capacity
+	d.record(entry{cmd: logOf(c), seq: d.seq, vertex: VertexIndex(n)}) //nolint:gosec // bounded by the capacity
+	d.touchVertex(VertexIndex(n))                                      //nolint:gosec // bounded by the capacity
 	return nil
 }
 
@@ -381,7 +384,7 @@ func (d *Document) deleteVertex(c Command) error {
 	}
 	d.seq++
 	d.killVertex(c.Vertex, d.seq)
-	d.record(entry{cmd: c, seq: d.seq, vertex: c.Vertex})
+	d.record(entry{cmd: logOf(c), seq: d.seq, vertex: c.Vertex})
 	return nil
 }
 
@@ -446,7 +449,7 @@ func (d *Document) addEdge(c Command) error {
 	if err := d.checkID(c.ID); err != nil {
 		return err
 	}
-	if c.ID != "" && d.idUsed(c.ID) {
+	if c.ID != "" && idUsed(d, c.ID) {
 		return refusal("id " + strconv.Quote(string(c.ID)) + " already used")
 	}
 	if !(c.Weight >= 0) || c.Weight > MaxCoord {
@@ -457,22 +460,28 @@ func (d *Document) addEdge(c Command) error {
 			return err
 		}
 	}
-	if k := &d.kinds.edge[c.Kind]; !d.attrRoom(defaults(k.Attrs)) {
+	k := &d.kinds.edge[c.Kind]
+	slots, _ := defaults(k.Attrs)
+	if !d.attrRoom(slots) {
 		return d.attrsFull("an edge of kind " + strconv.Quote(k.Name))
+	}
+	if !d.textRoom(idRoom(c.ID) + textRoomFor(c.Text)) {
+		return d.textFull("an edge of kind " + strconv.Quote(k.Name))
 	}
 	n := len(d.edges)
 	d.edges = d.edges[:n+1]
 	e := &d.edges[n]
-	*e = edge{ID: c.ID, Kind: c.Kind, From: c.From, To: c.To, FromPort: c.FromPort, ToPort: c.ToPort, Label: c.Text, Weight: c.Weight, Live: true}
-	if e.ID == "" {
-		e.ID = d.mintEdgeID()
+	*e = edge{Kind: c.Kind, From: c.From, To: c.To, FromPort: c.FromPort, ToPort: c.ToPort, label: d.textPut(c.Text), Weight: c.Weight, Live: true}
+	e.id = d.textPut(string(c.ID))
+	if c.ID == "" {
+		e.id = d.mintID('e', &d.nextEdgeID)
 	}
-	d.attrDefaults(&e.attrs, d.kinds.edge[c.Kind].Attrs)
+	d.attrDefaults(&e.attrs, d.edgeDefaults(c.Kind))
 	d.nextOut[n], d.outHead[c.From] = d.outHead[c.From], int32(n) //nolint:gosec // bounded by the capacity
 	d.nextIn[n], d.inHead[c.To] = d.inHead[c.To], int32(n)        //nolint:gosec // bounded by the capacity
 	d.seq++
-	d.record(entry{cmd: c, seq: d.seq, edge: EdgeIndex(n)}) //nolint:gosec // bounded by the capacity
-	d.touchEdge(EdgeIndex(n))                               //nolint:gosec // bounded by the capacity
+	d.record(entry{cmd: logOf(c), seq: d.seq, edge: EdgeIndex(n)}) //nolint:gosec // bounded by the capacity
+	d.touchEdge(EdgeIndex(n))                                      //nolint:gosec // bounded by the capacity
 	return nil
 }
 
@@ -510,7 +519,7 @@ func (d *Document) checkEdgeEnds(c Command) error {
 // checkPort validates a port index on a vertex (None when its kind has
 // no ports) and that the port has room for one more edge.
 func (d *Document) checkPort(v VertexIndex, p PortIndex, out bool) error {
-	ports := d.vertices[v].Ports
+	ports := d.portList(v)
 	if p == None {
 		// Ports of a vertex's own are a choice; its kind's are not.
 		if len(d.kinds.vertex[d.vertices[v].Kind].Ports) > 0 {
@@ -518,11 +527,11 @@ func (d *Document) checkPort(v VertexIndex, p PortIndex, out bool) error {
 		}
 		return nil
 	}
-	if p < 0 || int(p) >= len(ports) {
+	if p < 0 || int(p) >= ports.Len() {
 		return refusal("port " + itoa(int(p)) + " of vertex " + d.vertexName(v) + " out of range")
 	}
-	if ports[p].Max > 0 && d.portEdges(v, p, out) >= ports[p].Max {
-		return refusal("port " + strconv.Quote(ports[p].Name) + " of vertex " + d.vertexName(v) + " is full (" + itoa(ports[p].Max) + " of " + itoa(ports[p].Max) + ")")
+	if m := ports.Max(int(p)); m > 0 && d.portEdges(v, p, out) >= m {
+		return refusal("port " + strconv.Quote(ports.At(int(p)).Name) + " of vertex " + d.vertexName(v) + " is full (" + itoa(m) + " of " + itoa(m) + ")")
 	}
 	return nil
 }
@@ -556,7 +565,7 @@ func (d *Document) deleteEdge(c Command) error {
 	d.seq++
 	d.edges[c.Edge].Live = false
 	d.edges[c.Edge].diedBy = d.seq
-	d.record(entry{cmd: c, seq: d.seq, edge: c.Edge})
+	d.record(entry{cmd: logOf(c), seq: d.seq, edge: c.Edge})
 	d.touchEdge(c.Edge)
 	return nil
 }
@@ -571,7 +580,7 @@ func (d *Document) move(c Command) error {
 	}
 	v := &d.vertices[c.Vertex]
 	d.seq++
-	d.record(entry{cmd: c, seq: d.seq, vertex: c.Vertex, prev: Command{Pos: v.Pos}, placed: v.Placed})
+	d.record(entry{cmd: logOf(c), seq: d.seq, vertex: c.Vertex, prev: logged{Pos: v.Pos}, placed: v.Placed})
 	d.moveTo(c.Vertex, c.Pos, true)
 	return nil
 }
@@ -603,7 +612,7 @@ func (d *Document) resize(c Command) error {
 		c.Size = d.fitted(c.Vertex, c.Size)
 	}
 	d.seq++
-	d.record(entry{cmd: c, seq: d.seq, vertex: c.Vertex, prev: Command{Size: v.Size}, min: v.Min})
+	d.record(entry{cmd: logOf(c), seq: d.seq, vertex: c.Vertex, prev: logged{Size: v.Size}, min: v.Min})
 	d.setSize(c.Vertex, c.Size, c.Size)
 	return nil
 }
@@ -628,20 +637,30 @@ func (d *Document) relabel(c Command) error {
 		if !d.vertexLive(c.Vertex) {
 			return refusal("vertex " + itoa(int(c.Vertex)) + " is not live")
 		}
+		if !d.textRoom(textRoomFor(c.Text)) {
+			return d.textFull("label of vertex " + d.vertexName(c.Vertex))
+		}
 		v := &d.vertices[c.Vertex]
 		d.seq++
-		d.record(entry{cmd: c, seq: d.seq, vertex: c.Vertex, edge: None, prev: Command{Text: v.Label}})
-		v.Label = c.Text
+		en := entry{cmd: logOf(c), seq: d.seq, vertex: c.Vertex, edge: None, prev: logged{Text: v.label}}
+		v.label = d.textPut(c.Text)
+		en.cmd.Text = v.label
+		d.record(en)
 		d.touchVertex(c.Vertex)
 		return nil
 	}
 	if !d.edgeLive(c.Edge) {
 		return refusal("edge " + itoa(int(c.Edge)) + " is not live")
 	}
+	if !d.textRoom(textRoomFor(c.Text)) {
+		return d.textFull("label of edge " + strconv.Quote(d.textString(d.edges[c.Edge].id)))
+	}
 	e := &d.edges[c.Edge]
 	d.seq++
-	d.record(entry{cmd: c, seq: d.seq, vertex: None, edge: c.Edge, prev: Command{Text: e.Label}})
-	e.Label = c.Text
+	en := entry{cmd: logOf(c), seq: d.seq, vertex: None, edge: c.Edge, prev: logged{Text: e.label}}
+	e.label = d.textPut(c.Text)
+	en.cmd.Text = e.label
+	d.record(en)
 	d.touchEdge(c.Edge)
 	return nil
 }
@@ -660,16 +679,15 @@ func (d *Document) setPorts(c Command) error {
 			continue
 		}
 		if (e.From == c.Vertex && int(e.FromPort) >= len(kind.Ports)) || (e.To == c.Vertex && int(e.ToPort) >= len(kind.Ports)) {
-			return refusal("edge " + strconv.Quote(string(e.ID)) + " uses a port the kind " + d.kindName(v.Kind) + " does not have")
+			return refusal("edge " + strconv.Quote(d.textString(e.id)) + " uses a port the kind " + d.kindName(v.Kind) + " does not have")
 		}
 	}
 	d.seq++
-	en := entry{cmd: c, seq: d.seq, vertex: c.Vertex}
-	en.ports = d.log.portsFor(d.log.next(), len(v.Ports))
-	copy(en.ports, v.Ports)
+	en := entry{cmd: logOf(c), seq: d.seq, vertex: c.Vertex, ports: v.own}
+	copy(d.log.portsFor(d.log.next(), int(v.own)), d.ownPorts(c.Vertex))
 	d.record(en)
-	v.Ports = v.Ports[:len(kind.Ports)]
-	copy(v.Ports, kind.Ports)
+	clear(d.ownPorts(c.Vertex))
+	v.own = 0
 	d.portsChanged(c.Vertex)
 	return nil
 }
@@ -706,7 +724,7 @@ func (d *Document) layout(c Command) error {
 		d.touchVertex(VertexIndex(i)) //nolint:gosec // bounded by the capacity
 	}
 	d.seq++
-	d.record(entry{cmd: c, seq: d.seq, layout: d.layouts, flows: [2]Flow{d.flow, flow}})
+	d.record(entry{cmd: logOf(c), seq: d.seq, layout: d.layouts, flows: [2]Flow{d.flow, flow}})
 	if flow != d.flow {
 		d.turnSizes()
 	}

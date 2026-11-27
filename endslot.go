@@ -172,7 +172,7 @@ func (d *Document) heading(e EdgeIndex, target bool) float64 {
 		return d.across(v) // straight along the flow from the vertex to its container's side
 	}
 	near, farOff := d.spread(e, v), d.spread(e, far)
-	b := ed.Bends
+	b := d.bendsOf(ed)
 	n := len(b)
 	// bound: the edge's bends, at most the slab
 	for k := range n {

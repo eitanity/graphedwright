@@ -28,8 +28,8 @@ viewport.
 
 A document is made with **capacities** (`gw.Caps`): how many vertices,
 edges, ports per vertex, attributes per element and in all, bytes per
-label, undo steps, layouts the undo can reach back across, and bend
-points. Zero takes the default:
+label and of text in all, undo steps, layouts the undo can reach back
+across, and bend points. Zero takes the default:
 
 | Capacity | Default |
 |---|---|
@@ -39,6 +39,7 @@ points. Zero takes the default:
 | `AttrsPerElement` | 16, the most one vertex or edge carries |
 | `Attrs` | 4 per vertex and edge, shared by them all (fewer per element when `AttrsPerElement` is under 4) |
 | `LabelBytes` | 256 |
+| `TextBytes` | 64 per vertex and edge: every ID, label, port name and attribute, shared |
 | `UndoDepth` | 256 commands |
 | `UndoLayouts` | 8 |
 | `BendsPerEdge` | 16, shared among the edges |
@@ -54,7 +55,19 @@ element can carry many while most carry few. A deleted element keeps
 its attributes, so that undo can bring it back, until `Compact`; undo
 and redo never need room the pool lacks. A schema whose kinds declare
 many attributes with defaults, which every element of the kind is
-given, may need a larger `Attrs`. This is
+given, may need a larger `Attrs`.
+
+A document holds no pointers in what it allocates, so a collection
+never has to scan it. Its text (IDs, labels, port names, attribute keys
+and values) is copied into one pool of `TextBytes` when a command sets
+it, and text no longer named is reclaimed when the pool fills; a
+kind's attribute defaults are the kind's, and take none of it. A
+command whose text does not fit is refused, naming the pool. Reading
+`ID()`, `Label()` or an attribute as a string makes the string, which
+allocates; `CopyID`, `CopyLabel`, and the lists' `CopyKey`,
+`CopyValue`, `CopyValueOf`, `CopyName` and `HasValue` copy into a
+buffer of yours instead, which one of `LabelBytes` always holds, and
+are what the renderer and the editor read. This is
 what lets the same code run in TinyGo and keeps the browser editor free
 of garbage-collection pauses.
 

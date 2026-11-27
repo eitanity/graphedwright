@@ -94,7 +94,7 @@ func edgeLabelBox(d *gw.Document, i gw.EdgeIndex) (gw.Viewport, float64, bool) {
 // labelWidth is the length of the box of edge i's label: wide enough for
 // the label as drawn and as typed in.
 func labelWidth(d *gw.Document, i gw.EdgeIndex) float64 {
-	return math.Max(float64(float64(max(d.EdgeLabelRunes(i), runeCount(d.Edge(i).Label())))*defaultCharWidth)+16, minLabelWidth)
+	return math.Max(float64(float64(max(d.EdgeLabelRunes(i), d.Edge(i).LabelChars()))*defaultCharWidth)+16, minLabelWidth)
 }
 
 // turnedLength is the run a label turned to read along it needs: its
@@ -197,8 +197,8 @@ const anchorEnd = "end"
 func portLabel(d *gw.Document, i gw.VertexIndex, p gw.PortIndex) (x, y float64, anchor string, box gw.Viewport) {
 	v := d.Vertex(i)
 	at := portOn(d, i, p)
-	w := float64(float64(runeCount(v.Ports().At(int(p)).Name)) * gw.PortLabelChar)
-	side := turnSide(v.Ports().At(int(p)).Side, turned(d, v))
+	w := float64(float64(v.Ports().NameRunes(int(p))) * gw.PortLabelChar)
+	side := turnSide(v.Ports().Side(int(p)), turned(d, v))
 	// An edge is followed as far as the label reaches from the port.
 	reach := w + portRadius + 4
 	if side == gw.Top || side == gw.Bottom {

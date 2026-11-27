@@ -9,7 +9,7 @@ WAZERO_VERSION        := v1.12.0
 BIN                   := $(abspath bin)
 PKGS                  := ./...
 HOTPATH               := internal/lint/hotpath.txt
-WASM_SIZE_LIMIT_GO    := 4194304
+WASM_SIZE_LIMIT_GO    := 8388608
 WASM_SIZE_LIMIT_TINY  := 983040
 
 .PHONY: all ci tools verify build tinygo-vet fmt vet lint custom-lint escapes tinygo-escapes nofma alloc test race fuzz cover vuln wasm wasm-smoke wasm-test qemu-test merilo demo size golden

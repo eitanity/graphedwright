@@ -1,6 +1,9 @@
 package graphedwright
 
-import "strconv"
+import (
+	"math"
+	"strconv"
+)
 
 // The room a vertex with ports of its own grows to, so that their
 // labels, drawn outside it beside them, are clear of each other.
@@ -14,17 +17,38 @@ const (
 	PortLabelChar = 6
 )
 
+// port is a port of a vertex's own, in the document's port slab.
+type port struct {
+	name text // in the document's text pool
+	side Side
+	max  int32
+}
+
 // portSlot is the room along a top or bottom side a port takes: its
 // label's width either side of it, and a gap.
-func portSlot(p Port) float64 {
-	return max(PortGap, float64(float64(2*runes(p.Name))*PortLabelChar)+16)
+func portSlot(nameRunes int) float64 {
+	return max(PortGap, float64(float64(2*nameRunes)*PortLabelChar)+16)
 }
 
 // OwnPorts reports how many of a vertex's ports are its own, added by
 // AddPort after its kind's.
-func (d *Document) OwnPorts(v VertexIndex) int {
-	x := &d.vertices[v]
-	return len(x.Ports) - len(d.kinds.vertex[x.Kind].Ports)
+func (d *Document) OwnPorts(v VertexIndex) int { return int(d.vertices[v].own) }
+
+// ownPorts is the room in the port slab of vertex slot v's own ports,
+// as many as it has.
+func (d *Document) ownPorts(v VertexIndex) []port {
+	at := int(v) * d.caps.PortsPerVertex
+	return d.portSlab[at : at+int(d.vertices[v].own)]
+}
+
+// portList is vertex v's ports, its kind's then its own.
+func (d *Document) portList(v VertexIndex) PortList {
+	return PortList{s: d.kinds.vertex[d.vertices[v].Kind].Ports, own: d.ownPorts(v), text: d.textPool}
+}
+
+// portCount is how many ports vertex v has, its kind's and its own.
+func (d *Document) portCount(v VertexIndex) int {
+	return len(d.kinds.vertex[d.vertices[v].Kind].Ports) + int(d.vertices[v].own)
 }
 
 // selfSized reports whether a vertex's size follows from what it holds
@@ -43,10 +67,12 @@ func (d *Document) portRoom(v VertexIndex) Size {
 	}
 	var n [4]int
 	slot := 0.0
-	for _, p := range d.vertices[v].Ports {
-		n[p.Side]++
-		if p.Side == Top || p.Side == Bottom {
-			slot = max(slot, portSlot(p))
+	ports := d.portList(v)
+	for i := range ports.Len() {
+		side := ports.Side(i)
+		n[side]++
+		if side == Top || side == Bottom {
+			slot = max(slot, portSlot(ports.NameRunes(i)))
 		}
 	}
 	return Size{
@@ -66,11 +92,17 @@ func (d *Document) addPort(c Command) error {
 	if p.Name == "" || p.Max < 0 || p.Side > Bottom {
 		return refusal("a port needs a name, a side and a non-negative max")
 	}
+	if p.Max > math.MaxInt32 {
+		return refusal("a port's max of " + itoa(p.Max) + " exceeds " + itoa(math.MaxInt32))
+	}
 	if err := checkName("port", p.Name); err != nil {
 		return err
 	}
-	if len(v.Ports) >= d.caps.PortsPerVertex {
-		return refusal(itoa(len(v.Ports)+1) + " ports exceed the limit of " + itoa(d.caps.PortsPerVertex))
+	if len(p.Name) > d.caps.LabelBytes {
+		return refusal("port name of " + itoa(len(p.Name)) + " bytes exceeds the limit of " + itoa(d.caps.LabelBytes))
+	}
+	if n := d.portCount(c.Vertex); n >= d.caps.PortsPerVertex {
+		return refusal(itoa(n+1) + " ports exceed the limit of " + itoa(d.caps.PortsPerVertex))
 	}
 	if d.portNamed(c.Vertex, p.Name) != None {
 		return refusal("vertex " + d.vertexName(c.Vertex) + " has a port " + strconv.Quote(p.Name))
@@ -79,9 +111,16 @@ func (d *Document) addPort(c Command) error {
 		// Its size till now is its own, which its ports grow it from.
 		v.Min = v.Size
 	}
+	if !d.textRoom(textRoomFor(p.Name)) {
+		return d.textFull("port " + strconv.Quote(p.Name))
+	}
 	d.seq++
-	d.record(entry{cmd: c, seq: d.seq, vertex: c.Vertex, at: len(v.Ports)})
-	d.insertPort(c.Vertex, len(v.Ports), p)
+	at := d.portCount(c.Vertex)
+	own := port{name: d.textPut(p.Name), side: p.Side, max: int32(p.Max)} //nolint:gosec // checked above
+	en := entry{cmd: logOf(c), seq: d.seq, vertex: c.Vertex, at: at}
+	en.cmd.Port = own
+	d.record(en)
+	d.insertPort(c.Vertex, at, own)
 	return nil
 }
 
@@ -101,18 +140,25 @@ func (d *Document) deletePort(c Command) error {
 	if used := d.portUsers(c.Vertex, i); used != "" {
 		return refusal("port " + strconv.Quote(c.Text) + " is used by " + used)
 	}
-	c.Port = d.vertices[c.Vertex].Ports[i]
 	d.seq++
-	d.record(entry{cmd: c, seq: d.seq, vertex: c.Vertex, at: int(i)})
+	en := entry{cmd: logOf(c), seq: d.seq, vertex: c.Vertex, at: int(i)}
+	en.cmd.Port = d.ownPorts(c.Vertex)[int(i)-len(d.kinds.vertex[d.vertices[c.Vertex].Kind].Ports)]
+	d.record(en)
 	d.removePort(c.Vertex, int(i))
 	return nil
 }
 
 // portNamed is the index of a vertex's port with the name, or None.
 func (d *Document) portNamed(v VertexIndex, name string) PortIndex {
-	for i, p := range d.vertices[v].Ports {
+	kind := d.kinds.vertex[d.vertices[v].Kind].Ports
+	for i, p := range kind {
 		if p.Name == name {
 			return PortIndex(i) //nolint:gosec // bounded by the ports per vertex
+		}
+	}
+	for i, p := range d.ownPorts(v) {
+		if d.textIs(p.name, name) {
+			return PortIndex(len(kind) + i) //nolint:gosec // bounded by the ports per vertex
 		}
 	}
 	return None
@@ -127,19 +173,21 @@ func (d *Document) portUsers(v VertexIndex, p PortIndex) string {
 			if names != "" {
 				names += ", "
 			}
-			names += strconv.Quote(string(e.ID))
+			names += strconv.Quote(d.textString(e.id))
 		}
 	}
 	return names
 }
 
-// insertPort puts a port at index i of a vertex's ports, the edges at
-// its ports from i on following them up, and sizes the vertex to them.
-func (d *Document) insertPort(v VertexIndex, i int, p Port) {
-	x := &d.vertices[v]
-	x.Ports = x.Ports[:len(x.Ports)+1]
-	copy(x.Ports[i+1:], x.Ports[i:])
-	x.Ports[i] = p
+// insertPort puts a port of the vertex's own at index i of its ports,
+// after its kind's, the edges at its ports from i on following them up,
+// and sizes the vertex to them.
+func (d *Document) insertPort(v VertexIndex, i int, p port) {
+	k := i - len(d.kinds.vertex[d.vertices[v].Kind].Ports)
+	d.vertices[v].own++
+	own := d.ownPorts(v)
+	copy(own[k+1:], own[k:])
+	own[k] = p
 	for k := range d.edges {
 		e := &d.edges[k]
 		if e.From == v {
@@ -155,9 +203,11 @@ func (d *Document) insertPort(v VertexIndex, i int, p Port) {
 // removePort takes out port i of a vertex, the edges at its later ports
 // following them down, and sizes the vertex to those left.
 func (d *Document) removePort(v VertexIndex, i int) {
-	x := &d.vertices[v]
-	copy(x.Ports[i:], x.Ports[i+1:])
-	x.Ports = x.Ports[:len(x.Ports)-1]
+	own := d.ownPorts(v)
+	k := i - len(d.kinds.vertex[d.vertices[v].Kind].Ports)
+	copy(own[k:], own[k+1:])
+	own[len(own)-1] = port{}
+	d.vertices[v].own--
 	for k := range d.edges {
 		e := &d.edges[k]
 		if e.From == v {

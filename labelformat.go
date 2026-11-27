@@ -12,40 +12,76 @@ import "strconv"
 // labelKey is the key of a format's placeholder for the label as set.
 const labelKey = "label"
 
+// Chars is text held as a string or as bytes, which the label
+// functions read alike: a host's string, or bytes the renderer copied
+// from a document, read without making a string.
+type Chars interface{ ~string | ~[]byte }
+
 // NextLabelPart is the next part of the label drawn by a format, and
 // the rest of the format after it: text outside braces as before, or a
 // placeholder's before, value and after, all empty when the value is.
-// An empty format draws the label as set.
-func NextLabelPart(format, label string, attrs AttrList) (before, value, after, rest string) {
+// An empty format draws the label as set. The value is the label or an
+// attribute's, as the label is held; an attribute of a document's read
+// as a string is made one, which allocates.
+func NextLabelPart[T Chars](format string, label T, attrs AttrList) (before string, value T, after, rest string) {
 	if format == "" {
 		return "", label, "", ""
 	}
 	open := indexByte(format, '{')
 	switch {
 	case open < 0:
-		return format, "", "", ""
+		return format, value, "", ""
 	case open > 0:
-		return format[:open], "", "", format[open:]
+		return format[:open], value, "", format[open:]
 	}
 	// A schema refuses a format whose braces are not paired.
 	end := indexByte(format, '}')
 	before, key, after := placeholder(format[1:end])
 	value = label
 	if key != labelKey {
-		value = attrs.Value(key)
+		value = valueAs[T](attrs, key)
 	}
-	if value == "" {
-		return "", "", "", format[end+1:]
+	if len(value) == 0 {
+		return "", value[:0], "", format[end+1:]
 	}
 	return before, value, after, format[end+1:]
+}
+
+// valueAs is the value of the attribute with the key, held as T.
+func valueAs[T Chars](attrs AttrList, key string) T {
+	b, s := attrs.valueOf(key)
+	if attrs.pool == nil {
+		return T(s)
+	}
+	return T(b)
 }
 
 // LabelRunes is the number of characters of the widest line of the
 // label drawn by a format, by which the layout makes room for it and the
 // renderer cuts it (LabelLines).
-func LabelRunes(format, label string, attrs AttrList) int {
+func LabelRunes[T Chars](format string, label T, attrs AttrList) int {
 	widest, _ := LabelLines(format, label, attrs)
 	return widest
+}
+
+// lineCount counts the characters of a part of a label into the
+// current line, n, starting another at each break; cr is whether the
+// last byte was a carriage return.
+func lineCount[T Chars](s T, widest, n, lines int, cr bool) (int, int, int, bool) {
+	// bound: the part
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case c == '\n' && cr: // the line feed of a CRLF, whose return broke the line
+		case c == '\n' || c == '\r':
+			widest, n = max(widest, n), 0
+			lines++
+		case c&0xC0 != 0x80:
+			n++
+		}
+		cr = c == '\r'
+	}
+	return widest, n, lines, cr
 }
 
 // LabelLines is the size of the label drawn by a format: the number of
@@ -53,28 +89,17 @@ func LabelRunes(format, label string, attrs AttrList) int {
 // A line ends at a line feed, a carriage return, or the two together,
 // which is one break (NextLine), wherever in the format's parts it
 // falls; the lines are drawn LabelLine apart.
-func LabelLines(format, label string, attrs AttrList) (widest, lines int) {
+func LabelLines[T Chars](format string, label T, attrs AttrList) (widest, lines int) {
 	n, cr := 0, false
 	lines = 1
 	// bound: the format's parts, at most its length
 	for more := true; more; {
-		var before, value, after string
+		var before, after string
+		var value T
 		before, value, after, format = NextLabelPart(format, label, attrs)
-		for _, s := range [3]string{before, value, after} {
-			// bound: the part
-			for i := 0; i < len(s); i++ {
-				c := s[i]
-				switch {
-				case c == '\n' && cr: // the line feed of a CRLF, whose return broke the line
-				case c == '\n' || c == '\r':
-					widest, n = max(widest, n), 0
-					lines++
-				case c&0xC0 != 0x80:
-					n++
-				}
-				cr = c == '\r'
-			}
-		}
+		widest, n, lines, cr = lineCount(before, widest, n, lines, cr)
+		widest, n, lines, cr = lineCount(value, widest, n, lines, cr)
+		widest, n, lines, cr = lineCount(after, widest, n, lines, cr)
 		more = format != ""
 	}
 	return max(widest, n), lines
@@ -85,10 +110,11 @@ func LabelLines(format, label string, attrs AttrList) (widest, lines int) {
 const LabelLine = CompartmentLine
 
 // AppendLabel appends the label drawn by a format.
-func AppendLabel(dst []byte, format, label string, attrs AttrList) []byte {
+func AppendLabel[T Chars](dst []byte, format string, label T, attrs AttrList) []byte {
 	// bound: the format's parts, at most its length
 	for more := true; more; {
-		var before, value, after string
+		var before, after string
+		var value T
 		before, value, after, format = NextLabelPart(format, label, attrs)
 		dst = append(append(append(dst, before...), value...), after...)
 		more = format != ""
@@ -161,21 +187,21 @@ func indexByte(s string, c byte) int {
 // its kind's format draws it.
 func (d *Document) VertexLabelRunes(v VertexIndex) int {
 	x := &d.vertices[v]
-	return LabelRunes(d.kinds.vertex[x.Kind].LabelFormat, x.Label, d.attrList(x.attrs))
+	return LabelRunes(d.kinds.vertex[x.Kind].LabelFormat, d.textOf(x.label), d.attrList(x.attrs))
 }
 
 // EdgeLabelRunes is the number of characters of an edge's label as its
 // kind's format draws it.
 func (d *Document) EdgeLabelRunes(e EdgeIndex) int {
 	x := &d.edges[e]
-	return LabelRunes(d.kinds.edge[x.Kind].LabelFormat, x.Label, d.attrList(x.attrs))
+	return LabelRunes(d.kinds.edge[x.Kind].LabelFormat, d.textOf(x.label), d.attrList(x.attrs))
 }
 
 // VertexLabelLines is the number of lines of a vertex's label as its
 // kind's format draws it.
 func (d *Document) VertexLabelLines(v VertexIndex) int {
 	x := &d.vertices[v]
-	_, lines := LabelLines(d.kinds.vertex[x.Kind].LabelFormat, x.Label, d.attrList(x.attrs))
+	_, lines := LabelLines(d.kinds.vertex[x.Kind].LabelFormat, d.textOf(x.label), d.attrList(x.attrs))
 	return lines
 }
 
@@ -183,7 +209,7 @@ func (d *Document) VertexLabelLines(v VertexIndex) int {
 // kind's format draws it.
 func (d *Document) EdgeLabelLines(e EdgeIndex) int {
 	x := &d.edges[e]
-	_, lines := LabelLines(d.kinds.edge[x.Kind].LabelFormat, x.Label, d.attrList(x.attrs))
+	_, lines := LabelLines(d.kinds.edge[x.Kind].LabelFormat, d.textOf(x.label), d.attrList(x.attrs))
 	return lines
 }
 

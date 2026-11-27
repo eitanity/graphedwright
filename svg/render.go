@@ -9,7 +9,6 @@ import (
 	"math"
 
 	gw "code.eitanity.com/graphedwright"
-	"code.eitanity.com/graphedwright/internal/xmltext"
 )
 
 // Mode is what the drawing is for: looking at, or editing.
@@ -161,12 +160,17 @@ type Renderer struct {
 	// turn is set while an edge's texts are written turned to read up
 	// along its run (turnedLabels).
 	turn bool
+	// The text read from the document, copied out of it: the label
+	// written, a compartment's value, and an ID, a key or a value, each
+	// in a buffer of the document's label capacity (room).
+	lab, comp, scratch []byte
 }
 
 // Render writes the whole document.
 func (r *Renderer) Render(d *gw.Document, opts Options, w io.Writer) error {
 	o := r.o
 	o.Reset(w)
+	r.room(d)
 	opts = opts.filled()
 	view := d.View()
 	if !usable(view) {
@@ -233,6 +237,7 @@ func (r *Renderer) Render(d *gw.Document, opts Options, w io.Writer) error {
 // focus that hides, which is not drawn, nothing.
 func (r *Renderer) RenderVertex(d *gw.Document, opts Options, v gw.VertexIndex, w io.Writer) error {
 	r.o.Reset(w)
+	r.room(d)
 	if vertexShown(d, &opts, v) {
 		r.vertex(d, opts.filled(), v)
 	}
@@ -244,6 +249,7 @@ func (r *Renderer) RenderVertex(d *gw.Document, opts Options, v gw.VertexIndex, 
 // replaces it after a selection change.
 func (r *Renderer) RenderOverlay(d *gw.Document, opts Options, w io.Writer) error {
 	r.o.Reset(w)
+	r.room(d)
 	opts = opts.filled()
 	r.overlay(d, opts, maxWeight(d, opts))
 	r.o.Flush()
@@ -254,6 +260,7 @@ func (r *Renderer) RenderOverlay(d *gw.Document, opts Options, w io.Writer) erro
 // (EdgeDrawn), or is out of a focus that hides, nothing.
 func (r *Renderer) RenderEdge(d *gw.Document, opts Options, e gw.EdgeIndex, w io.Writer) error {
 	r.o.Reset(w)
+	r.room(d)
 	opts = opts.filled()
 	if edgeShown(d, &opts, e) {
 		r.edge(d, opts, e, maxWeight(d, opts))
@@ -409,14 +416,17 @@ func (r *Renderer) edge(d *gw.Document, opts Options, i gw.EdgeIndex, maxW float
 	merged := r.edgeMarks(d, opts, i)
 	o.Str(`" id="`)
 	o.Name(opts.DocIDPrefix)
-	o.Attr(string(e.ID()))
+	r.scratch = e.CopyID(r.scratch)
+	o.AttrBytes(r.scratch)
 	o.Str(`" data-kind="`)
 	o.Attr(kind.Name())
 	r.mergedAttr(merged)
 	o.Str(`" data-from="`)
-	o.Attr(string(d.Vertex(e.From()).ID()))
+	r.scratch = d.Vertex(e.From()).CopyID(r.scratch)
+	o.AttrBytes(r.scratch)
 	o.Str(`" data-to="`)
-	o.Attr(string(d.Vertex(e.To()).ID()))
+	r.scratch = d.Vertex(e.To()).CopyID(r.scratch)
+	o.AttrBytes(r.scratch)
 	o.Byte('"')
 	r.dataAttrs(e.Attrs())
 	o.Byte('>')
@@ -520,12 +530,12 @@ func (r *Renderer) levelLabels(kind gw.EdgeKindView, e gw.EdgeView, note Annotat
 		r.label("stereotype", kind.Stereotype(), mid.X, near, 0, opts)
 		near += step
 	}
-	if runes, lines := gw.LabelLines(kind.LabelFormat(), e.Label(), e.Attrs()); runes > 0 {
+	if runes, lines := gw.LabelLines(kind.LabelFormat(), r.edgeLabel(e), e.Attrs()); runes > 0 {
 		// Above the stroke, its last line is the nearest.
 		if side >= 0 {
 			near -= gw.MoreLines(lines)
 		}
-		r.formatted("label", kind.LabelFormat(), e.Label(), e.Attrs(), mid.X, near, 0, "middle", opts)
+		formatted(r, "label", kind.LabelFormat(), r.edgeLabel(e), e.Attrs(), mid.X, near, 0, "middle", opts)
 	}
 	if note.Text != "" {
 		r.label("annotation", note.Text, mid.X, far, 0, opts)
@@ -543,10 +553,10 @@ func (r *Renderer) besideLabels(kind gw.EdgeKindView, e gw.EdgeView, note Annota
 		x, other, anchor, otherAnchor = other, x, otherAnchor, anchor
 	}
 	above := y
-	if runes, lines := gw.LabelLines(kind.LabelFormat(), e.Label(), e.Attrs()); runes > 0 {
+	if runes, lines := gw.LabelLines(kind.LabelFormat(), r.edgeLabel(e), e.Attrs()); runes > 0 {
 		// Its lines centred on the middle, the stereotype over them.
 		first := y - float64(gw.MoreLines(lines)/2)
-		r.formatted("label", kind.LabelFormat(), e.Label(), e.Attrs(), x, first, 0, anchor, opts)
+		formatted(r, "label", kind.LabelFormat(), r.edgeLabel(e), e.Attrs(), x, first, 0, anchor, opts)
 		above = first - opts.FontSize
 	}
 	if kind.Stereotype() != "" {
@@ -571,14 +581,14 @@ func (r *Renderer) turnedLabels(kind gw.EdgeKindView, e gw.EdgeView, note Annota
 		near, step, far = left, -opts.FontSize, right
 	}
 	r.turn = true
-	if runes, lines := gw.LabelLines(kind.LabelFormat(), e.Label(), e.Attrs()); runes > 0 {
+	if runes, lines := gw.LabelLines(kind.LabelFormat(), r.edgeLabel(e), e.Attrs()); runes > 0 {
 		// A turned text's lines go right, each a line under the one
 		// before as it reads, so on the left the first is the furthest.
 		more := gw.MoreLines(lines)
 		if side < 0 {
 			near -= more
 		}
-		r.formatted("label", kind.LabelFormat(), e.Label(), e.Attrs(), near, at.Y, 0, "middle", opts)
+		formatted(r, "label", kind.LabelFormat(), r.edgeLabel(e), e.Attrs(), near, at.Y, 0, "middle", opts)
 		if side >= 0 {
 			near += more
 		}
@@ -676,7 +686,8 @@ func (r *Renderer) vertex(d *gw.Document, opts Options, i gw.VertexIndex) {
 	}
 	o.Str(`" id="`)
 	o.Name(opts.DocIDPrefix)
-	o.Attr(string(v.ID()))
+	r.scratch = v.CopyID(r.scratch)
+	o.AttrBytes(r.scratch)
 	o.Str(`" data-kind="`)
 	o.Attr(kind.Name())
 	o.Str(`" transform="translate(`)
@@ -763,7 +774,7 @@ func (r *Renderer) texts(d *gw.Document, opts Options, i gw.VertexIndex) {
 			}
 			r.label("keyword", kw, labelX, kwY, labelW, opts)
 		}
-		r.formatted("label", kind.LabelFormat(), v.Label(), v.Attrs(), labelX, labelY, labelW, "middle", opts)
+		formatted(r, "label", kind.LabelFormat(), r.vertexLabel(v), v.Attrs(), labelX, labelY, labelW, "middle", opts)
 		last = labelY + more
 	}
 	if note.Text != "" {
@@ -786,7 +797,7 @@ func (r *Renderer) compartments(v gw.VertexView, kind gw.VertexKindView, labelW,
 	if kind.Keyword() != "" {
 		r.label("keyword", kind.Keyword(), 0, top+gw.CompartmentTitle-8, labelW, opts)
 	}
-	r.formatted("label", kind.LabelFormat(), v.Label(), v.Attrs(), 0, top+room-gw.NoteRoom(kind)-8-more, labelW, "middle", opts)
+	formatted(r, "label", kind.LabelFormat(), r.vertexLabel(v), v.Attrs(), 0, top+room-gw.NoteRoom(kind)-8-more, labelW, "middle", opts)
 	if gw.NoteRoom(kind) > 0 {
 		if note.Text != "" {
 			r.label("annotation", note.Text, 0, top+room-8, labelW, opts)
@@ -799,8 +810,9 @@ func (r *Renderer) compartments(v gw.VertexView, kind gw.VertexKindView, labelW,
 	// bound: the kind's compartments
 	for c := range kind.Compartments().Len() {
 		key := kind.Compartments().At(c)
-		val := v.Attrs().Value(key)
-		if val == "" {
+		r.comp = v.Attrs().CopyValueOf(r.comp, key)
+		val := r.comp
+		if len(val) == 0 {
 			continue
 		}
 		if !r.expand {
@@ -816,10 +828,10 @@ func (r *Renderer) compartments(v gw.VertexView, kind gw.VertexKindView, labelW,
 		y += gw.CompartmentPad
 		// bound: the value's lines, at most its length
 		for more := true; more; {
-			var line string
+			var line []byte
 			line, val, more = gw.NextLine(val)
 			y += gw.CompartmentLine
-			r.labelAt("entry", line, left+gw.CompartmentInset, y-3, w-2*gw.CompartmentInset, "start", fixed)
+			formatted(r, "entry", "", line, gw.AttrList{}, left+gw.CompartmentInset, y-3, w-2*gw.CompartmentInset, "start", fixed)
 		}
 		y += gw.CompartmentPad
 		if !r.expand {
@@ -841,7 +853,7 @@ func (r *Renderer) title(v gw.VertexView, kind gw.VertexKindView, opts Options) 
 		kw := math.Min(w, float64(float64(runeCount(keyword))*float64(opts.CharWidth*0.9))+float64(opts.CharWidth/2))
 		x, w = x+kw, w-kw
 	}
-	r.formatted("label", kind.LabelFormat(), v.Label(), v.Attrs(), x, y, w, "start", opts)
+	formatted(r, "label", kind.LabelFormat(), r.vertexLabel(v), v.Attrs(), x, y, w, "start", opts)
 }
 
 // shapeClass is the class of a vertex's own shape, as against the
@@ -980,7 +992,7 @@ func (r *Renderer) label(class, text string, x, y, width float64, opts Options) 
 
 // labelAt is label anchored at the start, middle or end of the text.
 func (r *Renderer) labelAt(class, text string, x, y, width float64, anchor string, opts Options) {
-	r.formatted(class, "", text, gw.AttrList{}, x, y, width, anchor, opts)
+	formatted(r, class, "", text, gw.AttrList{}, x, y, width, anchor, opts)
 }
 
 // formatted is labelAt for the label a kind's format draws from the
@@ -988,7 +1000,7 @@ func (r *Renderer) labelAt(class, text string, x, y, width float64, anchor strin
 // built. A label of more than one line is written a line to a tspan,
 // each gw.LabelLine below the one before, the first at (x, y), and each
 // line wider than width is cut.
-func (r *Renderer) formatted(class, format, text string, attrs gw.AttrList, x, y, width float64, anchor string, opts Options) {
+func formatted[T string | []byte](r *Renderer, class, format string, text T, attrs gw.AttrList, x, y, width float64, anchor string, opts Options) {
 	o := r.o
 	// The fit is converted only below the text's length, so that it is
 	// within an int on every target.
@@ -999,13 +1011,13 @@ func (r *Renderer) formatted(class, format, text string, attrs gw.AttrList, x, y
 	}
 	if r.expand {
 		if runes > fit {
-			r.expanded(class, format, text, attrs, x, y, runes, lines, anchor, opts)
+			expanded(r, class, format, text, attrs, x, y, runes, lines, anchor, opts)
 		}
 		return
 	}
 	if runes <= fit {
 		r.textOpen(class, "", x, y, anchor)
-		r.lines(format, text, attrs, x, y, lines, runes)
+		writeLines(r, format, text, attrs, x, y, lines, runes)
 		o.Str(`</text>`)
 		return
 	}
@@ -1014,11 +1026,11 @@ func (r *Renderer) formatted(class, format, text string, attrs gw.AttrList, x, y
 	} else {
 		r.textOpen(class, cutMark, x, y, anchor)
 	}
-	r.lines(format, text, attrs, x, y, lines, fit)
+	writeLines(r, format, text, attrs, x, y, lines, fit)
 	o.Str(`</text>`)
 	if !opts.NoFullText {
 		r.textOpen(class, fullMark, x, y, anchor)
-		r.lines(format, text, attrs, x, y, lines, runes)
+		writeLines(r, format, text, attrs, x, y, lines, runes)
 		o.Str(`</text>`)
 	}
 	o.Str(`<title>`)
@@ -1027,16 +1039,16 @@ func (r *Renderer) formatted(class, format, text string, attrs gw.AttrList, x, y
 		if k > 0 {
 			o.Byte('\n')
 		}
-		r.line(format, text, attrs, k, runes, true)
+		writeLine(r, format, text, attrs, k, runes, true)
 	}
 	o.Str(`</title>`)
 }
 
-// lines writes the label a format draws, of the number of lines given,
+// writeLines writes the label a format draws, of the number of lines given,
 // each cut with an ellipsis where it has more than fit characters: one
 // line as it is, more a line to a tspan, the first at (x, y) and each
 // gw.LabelLine below the one before.
-func (r *Renderer) lines(format, label string, attrs gw.AttrList, x, y float64, lines, fit int) {
+func writeLines[T string | []byte](r *Renderer, format string, label T, attrs gw.AttrList, x, y float64, lines, fit int) {
 	o := r.o
 	// bound: the label's lines
 	for k := range lines {
@@ -1046,11 +1058,11 @@ func (r *Renderer) lines(format, label string, attrs gw.AttrList, x, y float64, 
 			o.NumAttr("y", y+float64(float64(k)*gw.LabelLine))
 			o.Byte('>')
 		}
-		if n := r.line(format, label, attrs, k, 0, false); n > fit {
-			r.line(format, label, attrs, k, max(fit-1, 0), true)
+		if n := writeLine(r, format, label, attrs, k, 0, false); n > fit {
+			writeLine(r, format, label, attrs, k, max(fit-1, 0), true)
 			o.Str("…")
 		} else {
-			r.line(format, label, attrs, k, n, true)
+			writeLine(r, format, label, attrs, k, n, true)
 		}
 		if lines > 1 {
 			o.Str(`</tspan>`)
@@ -1058,18 +1070,19 @@ func (r *Renderer) lines(format, label string, attrs gw.AttrList, x, y float64, 
 	}
 }
 
-// line writes, when write is set, the first n characters of line k of
+// writeLine writes, when write is set, the first n characters of line k of
 // the label a format draws, escaped, and is the number of characters
 // the line has (gw.LabelLines).
-func (r *Renderer) line(format, label string, attrs gw.AttrList, k, n int, write bool) int {
+func writeLine[T string | []byte](r *Renderer, format string, label T, attrs gw.AttrList, k, n int, write bool) int {
 	w := lineWalk{o: r.o, k: k, n: n, write: write}
 	// bound: the format's parts, at most its length
 	for more := true; more && w.at <= k; {
-		var before, value, after string
+		var before, after string
+		var value T
 		before, value, after, format = gw.NextLabelPart(format, label, attrs)
-		w.feed(before)
-		w.feed(value)
-		w.feed(after)
+		feed(&w, before)
+		feed(&w, value)
+		feed(&w, after)
 		more = format != ""
 	}
 	return w.count
@@ -1087,7 +1100,7 @@ type lineWalk struct {
 }
 
 // feed walks one part of the label.
-func (w *lineWalk) feed(s string) {
+func feed[T string | []byte](w *lineWalk, s T) {
 	// bound: the part
 	for i := 0; i < len(s) && w.at <= w.k; i++ {
 		c := s[i]
@@ -1097,7 +1110,7 @@ func (w *lineWalk) feed(s string) {
 		case brk:
 			w.at++
 		case c == '\n' || w.at != w.k: // the line feed of a CRLF, or another line
-		case xmltext.Nonchar(s, i):
+		case nonchar(s, i):
 			// Counted, as the document refuses it and the writer drops it.
 			w.count++
 			i += 2
@@ -1149,7 +1162,7 @@ func (r *Renderer) textOpen(class, mark string, x, y float64, anchor string) {
 // expanded writes a cut text in full for the overlay, at its place in
 // the hovered vertex, over a box as wide as its estimated width, the
 // width it was cut by.
-func (r *Renderer) expanded(class, format, text string, attrs gw.AttrList, x, y float64, runes, lines int, anchor string, opts Options) {
+func expanded[T string | []byte](r *Renderer, class, format string, text T, attrs gw.AttrList, x, y float64, runes, lines int, anchor string, opts Options) {
 	o := r.o
 	w := float64(float64(runes)*opts.CharWidth) + 4
 	left := x - 2
@@ -1164,7 +1177,7 @@ func (r *Renderer) expanded(class, format, text string, attrs gw.AttrList, x, y 
 	o.Str(`)">`)
 	r.rect(`<rect class="backing"`, gw.Viewport{X: left, Y: y - opts.FontSize, W: w, H: opts.FontSize + 4 + gw.MoreLines(lines)})
 	r.textOpen(class, "", x, y, anchor)
-	r.lines(format, text, attrs, x, y, lines, runes)
+	writeLines(r, format, text, attrs, x, y, lines, runes)
 	o.Str(`</text></g>`)
 }
 
@@ -1190,7 +1203,8 @@ func (r *Renderer) ports(d *gw.Document, vi gw.VertexIndex) {
 	for i := range v.Ports().Len() {
 		p := portOn(d, vi, gw.PortIndex(i)) //nolint:gosec // bounded by the ports per vertex
 		o.Str(`<circle class="port" data-port="`)
-		o.Attr(v.Ports().At(i).Name)
+		r.scratch = v.Ports().CopyName(r.scratch, i)
+		o.AttrBytes(r.scratch)
 		o.Byte('"')
 		o.NumAttr("cx", p.X-v.Pos().X)
 		o.NumAttr("cy", p.Y-v.Pos().Y)
@@ -1208,7 +1222,8 @@ func (r *Renderer) ports(d *gw.Document, vi gw.VertexIndex) {
 		o.Str(` text-anchor="`)
 		o.Str(anchor)
 		o.Str(`">`)
-		o.Text(v.Ports().At(i).Name)
+		r.scratch = v.Ports().CopyName(r.scratch, i)
+		o.TextBytes(r.scratch)
 		o.Str(`</text>`)
 	}
 	o.Str(`</g>`)
@@ -1218,13 +1233,31 @@ func (r *Renderer) ports(d *gw.Document, vi gw.VertexIndex) {
 func (r *Renderer) dataAttrs(attrs gw.AttrList) {
 	o := r.o
 	for i := range attrs.Len() {
-		a := attrs.At(i)
 		o.Str(` data-`)
-		o.Name(a.Key)
+		r.scratch = attrs.CopyKey(r.scratch, i)
+		o.NameBytes(r.scratch)
 		o.Str(`="`)
-		o.Attr(a.Value)
+		r.scratch = attrs.CopyValue(r.scratch, i)
+		o.AttrBytes(r.scratch)
 		o.Byte('"')
 	}
+}
+
+// vertexLabel copies a vertex's label as set into the label buffer.
+func (r *Renderer) vertexLabel(v gw.VertexView) []byte {
+	r.lab = v.CopyLabel(r.lab)
+	return r.lab
+}
+
+// edgeLabel copies an edge's label as set into the label buffer.
+func (r *Renderer) edgeLabel(e gw.EdgeView) []byte {
+	r.lab = e.CopyLabel(r.lab)
+	return r.lab
+}
+
+// nonchar reports whether U+FFFE or U+FFFF starts at byte i.
+func nonchar[T string | []byte](s T, i int) bool {
+	return s[i] == 0xef && i+2 < len(s) && s[i+1] == 0xbf && s[i+2] >= 0xbe
 }
 
 // overlay writes the selection outlines in edit mode, and the hovered

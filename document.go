@@ -1,5 +1,7 @@
 package graphedwright
 
+import "strconv"
+
 // ID is a stable, host-visible name of a vertex or an edge. The document
 // mints one as v1, v2, … or e1, e2, … when the host gives none, and a
 // minted ID never repeats within a document.
@@ -84,13 +86,13 @@ type Attr struct{ Key, Value string }
 
 // vertex is one vertex of a document.
 type vertex struct {
-	ID     ID
+	id     text      // in the document's text pool
 	Kind   KindIndex // into the document's Kinds: Kinds().Vertex
-	Label  string
+	label  text
 	Pos    Point
 	Size   Size        // from the kind, overridable
 	Min    Size        // a container's own size, what it is when it holds nothing and least when it holds something, or the least of a vertex with compartments; zero for its kind's size
-	Ports  []Port      // from the kind
+	own    int32       // ports of its own, after its kind's, in its slot's room in the port slab
 	attrs  attrChain   // in the document's pool
 	Placed bool        // false until a layout or a drag gives it a position
 	Live   bool        // false for a tombstone
@@ -101,19 +103,21 @@ type vertex struct {
 
 // edge is one edge of a document.
 type edge struct {
-	ID       ID
+	id       text      // in the document's text pool
 	Kind     KindIndex // into the document's Kinds: Kinds().Edge
 	From, To VertexIndex
 	FromPort PortIndex
 	ToPort   PortIndex
-	Label    string
+	label    text
 	attrs    attrChain // in the document's pool
 	Weight   float64   // drives stroke width when the kind says so; 0 = none
 	Live     bool
-	Bends    []Point // the points it is drawn through between its ends, or none; see SetBends
+	shown    bool    // its route is the points it is drawn through between its ends; see SetBends
 	LabelAt  float64 // where along its route its label is drawn, a fraction, negative on its line's other side, or 0 for its middle; see SetLabelAt
 	diedBy   uint64
-	route    []Point // the bends it was given, in the slab
+	routeAt  int32   // the bends it was given, in the slab: where they start
+	routeN   int32   // and how many there are
+	routeOn  bool    // it was given a route, which may hold none
 	routed   ends    // where its ends were then
 	routeGen uint64  // the reservation route is, which a BendWriter names; 0 for none
 	labelT   float64 // the place LabelAt shows while the ends are where routed says; 0 for none
@@ -128,6 +132,7 @@ type Caps struct {
 	AttrsPerElement int // the most one vertex or edge carries
 	Attrs           int // attributes, shared by every vertex and edge
 	LabelBytes      int
+	TextBytes       int // the text of every ID, label, port name and attribute, shared
 	UndoDepth       int
 	UndoLayouts     int // layouts the undo log can reach back across
 	BendsPerEdge    int // bend points per edge capacity, shared among the edges
@@ -135,7 +140,7 @@ type Caps struct {
 
 // DefaultCaps are the capacities a document has when the host gives none.
 func DefaultCaps() Caps {
-	return Caps{Vertices: 4096, Edges: 16384, PortsPerVertex: 8, AttrsPerElement: 16, Attrs: 81920, LabelBytes: 256, UndoDepth: 256, UndoLayouts: 8, BendsPerEdge: 16}
+	return Caps{Vertices: 4096, Edges: 16384, PortsPerVertex: 8, AttrsPerElement: 16, Attrs: 81920, LabelBytes: 256, TextBytes: 1310720, UndoDepth: 256, UndoLayouts: 8, BendsPerEdge: 16}
 }
 
 // Document is a directed graph with typed vertices and edges, a schema
@@ -153,8 +158,15 @@ type Document struct {
 	caps     Caps
 	locked   bool // Lock: no method may change the document
 
-	portSlab []Port
+	portSlab []port
 	bendSlab []Point
+
+	// The text of every ID, label, port name and attribute, and the
+	// pool it is copied into when compacted: the bytes in use, and for
+	// compacting, where the next text goes and the texts moved.
+	textPool, textSpare []byte
+	textN, textNext     int
+	textMoved           []uint64
 
 	// The attributes of every vertex and edge, each element's a chain
 	// of slots: the slots handed out from the top, the freed ones linked
@@ -238,7 +250,9 @@ func New(kinds *Kinds, caps Caps) (*Document, error) {
 	d := &Document{kinds: kinds, caps: caps}
 	d.vertices = make([]vertex, 0, caps.Vertices)
 	d.edges = make([]edge, 0, caps.Edges)
-	d.portSlab = make([]Port, caps.Vertices*caps.PortsPerVertex)
+	d.portSlab = make([]port, caps.Vertices*caps.PortsPerVertex)
+	d.textPool, d.textSpare = make([]byte, caps.TextBytes), make([]byte, caps.TextBytes)
+	d.textMoved = make([]uint64, (caps.TextBytes+63)/64)
 	d.attrPool, d.attrFree = make([]attrSlot, caps.Attrs), noSlot
 	d.bendSlab = make([]Point, caps.Edges*caps.BendsPerEdge)
 	d.outHead = make([]int32, caps.Vertices)
@@ -306,6 +320,9 @@ func (c Caps) filled() Caps {
 	if c.Attrs == 0 {
 		c.Attrs = defaultAttrs(c)
 	}
+	if c.TextBytes == 0 {
+		c.TextBytes = defaultText(c)
+	}
 	return c
 }
 
@@ -324,6 +341,20 @@ func defaultAttrs(c Caps) int {
 	return min(max(n, c.AttrsPerElement), MaxCap)
 }
 
+// textPerSlot is how many bytes of text the default pool holds per
+// vertex and edge capacity.
+const textPerSlot = 64
+
+// defaultText is the text pool the capacities take when they give none:
+// textPerSlot bytes per vertex and edge, and at least room for one
+// label, within MaxCap.
+func defaultText(c Caps) int {
+	if c.Vertices < 0 || c.Edges < 0 || c.LabelBytes < 0 || c.Vertices > MaxCap || c.Edges > MaxCap || c.LabelBytes > MaxCap {
+		return 0 // check refuses them
+	}
+	return min(max((c.Vertices+c.Edges)*textPerSlot, c.LabelBytes+textMin), MaxCap)
+}
+
 // MaxCap bounds every capacity so that indices fit an int32 and the
 // slabs stay within reason.
 const MaxCap = 1 << 24
@@ -333,7 +364,7 @@ func (c Caps) check() error {
 	for _, v := range [...]struct {
 		name string
 		n    int
-	}{{"vertices", c.Vertices}, {"edges", c.Edges}, {"ports per vertex", c.PortsPerVertex}, {"attributes per element", c.AttrsPerElement}, {"attributes", c.Attrs}, {"label bytes", c.LabelBytes}, {"undo depth", c.UndoDepth}, {"undo layouts", c.UndoLayouts}, {"bends per edge", c.BendsPerEdge}} {
+	}{{"vertices", c.Vertices}, {"edges", c.Edges}, {"ports per vertex", c.PortsPerVertex}, {"attributes per element", c.AttrsPerElement}, {"attributes", c.Attrs}, {"label bytes", c.LabelBytes}, {"text bytes", c.TextBytes}, {"undo depth", c.UndoDepth}, {"undo layouts", c.UndoLayouts}, {"bends per edge", c.BendsPerEdge}} {
 		if v.n < 0 || v.n > MaxCap {
 			return capError(v.name, v.n)
 		}
@@ -360,6 +391,7 @@ func (c Caps) checkBytes() error {
 		{"edges", e * 1200},
 		{"vertices × ports per vertex", v * uint64(c.PortsPerVertex) * 32},                           //nolint:gosec // within MaxCap
 		{"attributes", uint64(c.Attrs) * 40},                                                         //nolint:gosec // within MaxCap
+		{"text bytes", uint64(c.TextBytes) * 2 * 17 / 16},                                            //nolint:gosec // within MaxCap
 		{"edges × bends per edge", e * uint64(c.BendsPerEdge) * 16},                                  //nolint:gosec // within MaxCap
 		{"undo depth × ports per vertex", uint64(c.UndoDepth) * (400 + uint64(c.PortsPerVertex)*32)}, //nolint:gosec // within MaxCap
 		{"undo layouts × vertices", 2 * uint64(c.UndoLayouts) * v * 17},                              //nolint:gosec // within MaxCap
@@ -389,9 +421,13 @@ func (d *Document) edgeLive(e EdgeIndex) bool {
 }
 
 // VertexByID finds a live vertex by its ID, or None.
-func (d *Document) VertexByID(id ID) VertexIndex {
+func (d *Document) VertexByID(id ID) VertexIndex { return VertexByIDOf(d, id) }
+
+// VertexByIDOf finds a live vertex by its ID, held as a string or as
+// bytes, or None.
+func VertexByIDOf[T Chars](d *Document, id T) VertexIndex {
 	for i := range d.vertices {
-		if d.vertices[i].Live && d.vertices[i].ID == id {
+		if d.vertices[i].Live && same(d.textOf(d.vertices[i].id), id) {
 			return VertexIndex(i) //nolint:gosec // bounded by the capacity
 		}
 	}
@@ -399,9 +435,13 @@ func (d *Document) VertexByID(id ID) VertexIndex {
 }
 
 // EdgeByID finds a live edge by its ID, or None.
-func (d *Document) EdgeByID(id ID) EdgeIndex {
+func (d *Document) EdgeByID(id ID) EdgeIndex { return EdgeByIDOf(d, id) }
+
+// EdgeByIDOf finds a live edge by its ID, held as a string or as bytes,
+// or None.
+func EdgeByIDOf[T Chars](d *Document, id T) EdgeIndex {
 	for i := range d.edges {
-		if d.edges[i].Live && d.edges[i].ID == id {
+		if d.edges[i].Live && same(d.textOf(d.edges[i].id), id) {
 			return EdgeIndex(i) //nolint:gosec // bounded by the capacity
 		}
 	}
@@ -410,40 +450,42 @@ func (d *Document) EdgeByID(id ID) EdgeIndex {
 
 // idUsed reports whether any vertex or edge, live or not, carries the ID.
 // A tombstone keeps its ID so that an undo can bring it back unchanged.
-func (d *Document) idUsed(id ID) bool {
+func idUsed[T Chars](d *Document, id T) bool {
 	for i := range d.vertices {
-		if d.vertices[i].ID == id {
+		if same(d.textOf(d.vertices[i].id), id) {
 			return true
 		}
 	}
 	for i := range d.edges {
-		if d.edges[i].ID == id {
+		if same(d.textOf(d.edges[i].id), id) {
 			return true
 		}
 	}
 	return false
 }
 
-// mintVertexID is the next unused v<n>.
-func (d *Document) mintVertexID() ID {
-	// bound: every used ID is distinct, so at most len(Vertices)+len(Edges)+1 tries
-	for {
-		d.nextVertexID++
-		id := ID("v" + utoa(d.nextVertexID))
-		if !d.idUsed(id) {
-			return id
-		}
+// idRoom is the room in the text pool a vertex's or an edge's ID takes:
+// the one given, or one minted.
+func idRoom(id ID) int {
+	if id == "" {
+		return mintRoom
 	}
+	return textRoomFor(string(id))
 }
 
-// mintEdgeID is the next unused e<n>.
-func (d *Document) mintEdgeID() ID {
+// mintRoom is the most room a minted ID takes: a letter and a uint64.
+const mintRoom = 21
+
+// mintID is the next unused <letter><n>, counting next on, written into
+// the text pool in room textRoom has found.
+func (d *Document) mintID(letter byte, next *uint64) text {
+	var b [mintRoom]byte
 	// bound: every used ID is distinct, so at most len(Vertices)+len(Edges)+1 tries
 	for {
-		d.nextEdgeID++
-		id := ID("e" + utoa(d.nextEdgeID))
-		if !d.idUsed(id) {
-			return id
+		*next++
+		id := strconv.AppendUint(append(b[:0], letter), *next, 10)
+		if !idUsed(d, id) {
+			return d.textPutBytes(id)
 		}
 	}
 }

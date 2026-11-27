@@ -57,8 +57,8 @@ var errLogHeld = errors.New("the undo log is not empty: call ClearUndo before se
 // host is a document's store, and what calling it needs.
 type host struct {
 	store   Store
-	ids     []ID // the IDs Compact removes, for Released
-	calling bool // a call into host code is running
+	ids     []text // the IDs Compact removes, for Released
+	calling bool   // a call into host code is running
 }
 
 // SetStore gives the document a host's store. It is refused for nil,
@@ -78,7 +78,7 @@ func (d *Document) SetStore(s Store) error {
 	}
 	d.host.store = s
 	if d.host.ids == nil {
-		d.host.ids = make([]ID, 0, d.caps.Vertices+d.caps.Edges)
+		d.host.ids = make([]text, 0, d.caps.Vertices+d.caps.Edges)
 	}
 	return nil
 }
@@ -139,7 +139,7 @@ func (d *Document) hostChange(c Command) error {
 		return err
 	}
 	d.seq++
-	d.record(entry{cmd: c, seq: d.seq, vertex: c.Vertex, edge: c.Edge})
+	d.record(entry{cmd: logOf(c), seq: d.seq, vertex: c.Vertex, edge: c.Edge})
 	d.touchHost(c.Vertex, c.Edge)
 	return nil
 }
@@ -225,12 +225,12 @@ func (d *Document) gather() {
 	}
 	for i := range d.vertices {
 		if !d.vertices[i].Live {
-			h.ids = append(h.ids, d.vertices[i].ID)
+			h.ids = append(h.ids, d.vertices[i].id)
 		}
 	}
 	for i := range d.edges {
 		if !d.edges[i].Live {
-			h.ids = append(h.ids, d.edges[i].ID)
+			h.ids = append(h.ids, d.edges[i].id)
 		}
 	}
 }
@@ -242,7 +242,7 @@ func (d *Document) release() {
 		return
 	}
 	was := d.enter()
-	h.store.Released(IDList{h.ids})
+	h.store.Released(IDList{s: h.ids, text: d.textPool})
 	d.leave(was)
 	h.ids = h.ids[:0]
 }
