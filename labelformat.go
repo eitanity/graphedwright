@@ -161,21 +161,21 @@ func indexByte(s string, c byte) int {
 // its kind's format draws it.
 func (d *Document) VertexLabelRunes(v VertexIndex) int {
 	x := &d.vertices[v]
-	return LabelRunes(d.kinds.vertex[x.Kind].LabelFormat, x.Label, AttrList{x.Attrs})
+	return LabelRunes(d.kinds.vertex[x.Kind].LabelFormat, x.Label, d.attrList(x.attrs))
 }
 
 // EdgeLabelRunes is the number of characters of an edge's label as its
 // kind's format draws it.
 func (d *Document) EdgeLabelRunes(e EdgeIndex) int {
 	x := &d.edges[e]
-	return LabelRunes(d.kinds.edge[x.Kind].LabelFormat, x.Label, AttrList{x.Attrs})
+	return LabelRunes(d.kinds.edge[x.Kind].LabelFormat, x.Label, d.attrList(x.attrs))
 }
 
 // VertexLabelLines is the number of lines of a vertex's label as its
 // kind's format draws it.
 func (d *Document) VertexLabelLines(v VertexIndex) int {
 	x := &d.vertices[v]
-	_, lines := LabelLines(d.kinds.vertex[x.Kind].LabelFormat, x.Label, AttrList{x.Attrs})
+	_, lines := LabelLines(d.kinds.vertex[x.Kind].LabelFormat, x.Label, d.attrList(x.attrs))
 	return lines
 }
 
@@ -183,7 +183,7 @@ func (d *Document) VertexLabelLines(v VertexIndex) int {
 // kind's format draws it.
 func (d *Document) EdgeLabelLines(e EdgeIndex) int {
 	x := &d.edges[e]
-	_, lines := LabelLines(d.kinds.edge[x.Kind].LabelFormat, x.Label, AttrList{x.Attrs})
+	_, lines := LabelLines(d.kinds.edge[x.Kind].LabelFormat, x.Label, d.attrList(x.attrs))
 	return lines
 }
 

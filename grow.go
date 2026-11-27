@@ -39,6 +39,8 @@ func (d *Document) Grow(caps Caps) (*Document, error) {
 	copy(n.kindCount, d.kindCount)
 	n.growVertices(d)
 	n.growEdges(d)
+	copy(n.attrPool, d.attrPool[:d.attrTop])
+	n.attrTop, n.attrFree, n.attrUsed = d.attrTop, d.attrFree, d.attrUsed
 	n.growLog(d)
 	n.growLayouts(d)
 	n.growScratch(d)
@@ -57,7 +59,7 @@ func (d *Document) Grow(caps Caps) (*Document, error) {
 // holds reports whether every capacity is at least the other's.
 func (c Caps) holds(o Caps) bool {
 	return c.Vertices >= o.Vertices && c.Edges >= o.Edges &&
-		c.PortsPerVertex >= o.PortsPerVertex && c.AttrsPerElement >= o.AttrsPerElement &&
+		c.PortsPerVertex >= o.PortsPerVertex && c.AttrsPerElement >= o.AttrsPerElement && c.Attrs >= o.Attrs &&
 		c.LabelBytes >= o.LabelBytes && c.UndoDepth >= o.UndoDepth &&
 		c.UndoLayouts >= o.UndoLayouts && c.BendsPerEdge >= o.BendsPerEdge
 }
@@ -71,9 +73,7 @@ func (d *Document) growVertices(o *Document) {
 		v := o.vertices[i]
 		ports := d.portSlab[i*d.caps.PortsPerVertex : i*d.caps.PortsPerVertex+len(v.Ports)]
 		copy(ports, v.Ports)
-		attrs := d.vattrSlab[i*d.caps.AttrsPerElement : i*d.caps.AttrsPerElement+len(v.Attrs)]
-		copy(attrs, v.Attrs)
-		v.Ports, v.Attrs = ports, attrs
+		v.Ports = ports
 		d.vertices[i] = v
 	}
 	copy(d.outHead, o.outHead)
@@ -87,9 +87,6 @@ func (d *Document) growEdges(o *Document) {
 	// bound: the other document's edges, within this one's capacity
 	for i := range o.edges {
 		e := o.edges[i]
-		attrs := d.eattrSlab[i*d.caps.AttrsPerElement : i*d.caps.AttrsPerElement+len(e.Attrs)]
-		copy(attrs, e.Attrs)
-		e.Attrs = attrs
 		if e.route != nil {
 			r := d.bendSlab[d.bendN : d.bendN+len(e.route) : d.bendN+len(e.route)]
 			copy(r, e.route)

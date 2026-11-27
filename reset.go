@@ -33,8 +33,7 @@ func (d *Document) Reset(kinds *Kinds) error {
 	clear(d.edges)
 	d.vertices, d.edges = d.vertices[:0], d.edges[:0]
 	clear(d.portSlab)
-	clear(d.vattrSlab)
-	clear(d.eattrSlab)
+	d.attrClear()
 	d.bendN = 0
 	d.kinds = kinds
 	d.kindCount = d.kindCount[:len(kinds.vertex)]

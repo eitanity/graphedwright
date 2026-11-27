@@ -237,11 +237,13 @@ func (d *Document) undoOne(en entry) (st, mv bool) {
 	switch en.cmd.Op {
 	case AddVertex:
 		d.killVertex(en.vertex, en.seq)
+		d.attrDrop(&d.vertices[en.vertex].attrs)
 	case DeleteVertex:
 		d.reviveVertex(en.vertex, en.seq)
 	case AddEdge:
 		d.edges[en.edge].Live = false
 		d.edges[en.edge].diedBy = en.seq
+		d.attrDrop(&d.edges[en.edge].attrs)
 		d.touchEdge(en.edge)
 	case DeleteEdge:
 		d.edges[en.edge].Live = true
@@ -323,10 +325,12 @@ func (d *Document) redoOne(en entry) (st, mv bool) {
 	switch en.cmd.Op {
 	case AddVertex:
 		d.reviveVertex(en.vertex, en.seq)
+		d.attrDefaults(&d.vertices[en.vertex].attrs, d.kinds.vertex[d.vertices[en.vertex].Kind].Attrs)
 	case DeleteVertex:
 		d.killVertex(en.vertex, en.seq)
 	case AddEdge:
 		d.edges[en.edge].Live = true
+		d.attrDefaults(&d.edges[en.edge].attrs, d.kinds.edge[d.edges[en.edge].Kind].Attrs)
 		d.touchEdge(en.edge)
 	case DeleteEdge:
 		d.edges[en.edge].Live = false

@@ -88,10 +88,10 @@ type vertex struct {
 	Kind   KindIndex // into the document's Kinds: Kinds().Vertex
 	Label  string
 	Pos    Point
-	Size   Size   // from the kind, overridable
-	Min    Size   // a container's own size, what it is when it holds nothing and least when it holds something, or the least of a vertex with compartments; zero for its kind's size
-	Ports  []Port // from the kind
-	Attrs  []Attr
+	Size   Size        // from the kind, overridable
+	Min    Size        // a container's own size, what it is when it holds nothing and least when it holds something, or the least of a vertex with compartments; zero for its kind's size
+	Ports  []Port      // from the kind
+	attrs  attrChain   // in the document's pool
 	Placed bool        // false until a layout or a drag gives it a position
 	Live   bool        // false for a tombstone
 	Parent VertexIndex // the container it is in, or None
@@ -107,8 +107,8 @@ type edge struct {
 	FromPort PortIndex
 	ToPort   PortIndex
 	Label    string
-	Attrs    []Attr
-	Weight   float64 // drives stroke width when the kind says so; 0 = none
+	attrs    attrChain // in the document's pool
+	Weight   float64   // drives stroke width when the kind says so; 0 = none
 	Live     bool
 	Bends    []Point // the points it is drawn through between its ends, or none; see SetBends
 	LabelAt  float64 // where along its route its label is drawn, a fraction, negative on its line's other side, or 0 for its middle; see SetLabelAt
@@ -125,7 +125,8 @@ type Caps struct {
 	Vertices        int
 	Edges           int
 	PortsPerVertex  int
-	AttrsPerElement int
+	AttrsPerElement int // the most one vertex or edge carries
+	Attrs           int // attributes, shared by every vertex and edge
 	LabelBytes      int
 	UndoDepth       int
 	UndoLayouts     int // layouts the undo log can reach back across
@@ -134,7 +135,7 @@ type Caps struct {
 
 // DefaultCaps are the capacities a document has when the host gives none.
 func DefaultCaps() Caps {
-	return Caps{Vertices: 4096, Edges: 16384, PortsPerVertex: 8, AttrsPerElement: 16, LabelBytes: 256, UndoDepth: 256, UndoLayouts: 8, BendsPerEdge: 16}
+	return Caps{Vertices: 4096, Edges: 16384, PortsPerVertex: 8, AttrsPerElement: 16, Attrs: 81920, LabelBytes: 256, UndoDepth: 256, UndoLayouts: 8, BendsPerEdge: 16}
 }
 
 // Document is a directed graph with typed vertices and edges, a schema
@@ -152,12 +153,19 @@ type Document struct {
 	caps     Caps
 	locked   bool // Lock: no method may change the document
 
-	portSlab  []Port
-	vattrSlab []Attr
-	eattrSlab []Attr
-	bendSlab  []Point
-	bendN     int    // bend points handed out since ClearBends
-	bendGen   uint64 // the last reservation made, counting from 1
+	portSlab []Port
+	bendSlab []Point
+
+	// The attributes of every vertex and edge, each element's a chain
+	// of slots: the slots handed out from the top, the freed ones linked
+	// from attrFree, and how many are in chains.
+	attrPool []attrSlot
+	attrTop  int32
+	attrFree int32
+	attrUsed int
+
+	bendN   int    // bend points handed out since ClearBends
+	bendGen uint64 // the last reservation made, counting from 1
 
 	// Adjacency as intrusive lists over the edge indices; tombstones
 	// stay in the lists and are skipped.
@@ -231,8 +239,7 @@ func New(kinds *Kinds, caps Caps) (*Document, error) {
 	d.vertices = make([]vertex, 0, caps.Vertices)
 	d.edges = make([]edge, 0, caps.Edges)
 	d.portSlab = make([]Port, caps.Vertices*caps.PortsPerVertex)
-	d.vattrSlab = make([]Attr, caps.Vertices*caps.AttrsPerElement)
-	d.eattrSlab = make([]Attr, caps.Edges*caps.AttrsPerElement)
+	d.attrPool, d.attrFree = make([]attrSlot, caps.Attrs), noSlot
 	d.bendSlab = make([]Point, caps.Edges*caps.BendsPerEdge)
 	d.outHead = make([]int32, caps.Vertices)
 	d.inHead = make([]int32, caps.Vertices)
@@ -296,7 +303,25 @@ func (c Caps) filled() Caps {
 	if c.BendsPerEdge == 0 {
 		c.BendsPerEdge = def.BendsPerEdge
 	}
+	if c.Attrs == 0 {
+		c.Attrs = defaultAttrs(c)
+	}
 	return c
+}
+
+// attrsPerSlot is how many attributes the default pool holds per vertex
+// and edge capacity.
+const attrsPerSlot = 4
+
+// defaultAttrs is the pool the capacities take when they give none:
+// attrsPerSlot per vertex and edge, or fewer when an element carries
+// fewer, and at least what one element can carry, within MaxCap.
+func defaultAttrs(c Caps) int {
+	if c.Vertices < 0 || c.Edges < 0 || c.AttrsPerElement < 0 || c.Vertices > MaxCap || c.Edges > MaxCap || c.AttrsPerElement > MaxCap {
+		return 0 // check refuses them
+	}
+	n := (c.Vertices + c.Edges) * min(attrsPerSlot, c.AttrsPerElement)
+	return min(max(n, c.AttrsPerElement), MaxCap)
 }
 
 // MaxCap bounds every capacity so that indices fit an int32 and the
@@ -308,7 +333,7 @@ func (c Caps) check() error {
 	for _, v := range [...]struct {
 		name string
 		n    int
-	}{{"vertices", c.Vertices}, {"edges", c.Edges}, {"ports per vertex", c.PortsPerVertex}, {"attributes per element", c.AttrsPerElement}, {"label bytes", c.LabelBytes}, {"undo depth", c.UndoDepth}, {"undo layouts", c.UndoLayouts}, {"bends per edge", c.BendsPerEdge}} {
+	}{{"vertices", c.Vertices}, {"edges", c.Edges}, {"ports per vertex", c.PortsPerVertex}, {"attributes per element", c.AttrsPerElement}, {"attributes", c.Attrs}, {"label bytes", c.LabelBytes}, {"undo depth", c.UndoDepth}, {"undo layouts", c.UndoLayouts}, {"bends per edge", c.BendsPerEdge}} {
 		if v.n < 0 || v.n > MaxCap {
 			return capError(v.name, v.n)
 		}
@@ -334,8 +359,7 @@ func (c Caps) checkBytes() error {
 		{"vertices", v * 400},
 		{"edges", e * 1200},
 		{"vertices × ports per vertex", v * uint64(c.PortsPerVertex) * 32},                           //nolint:gosec // within MaxCap
-		{"vertices × attributes per element", v * uint64(c.AttrsPerElement) * 32},                    //nolint:gosec // within MaxCap
-		{"edges × attributes per element", e * uint64(c.AttrsPerElement) * 32},                       //nolint:gosec // within MaxCap
+		{"attributes", uint64(c.Attrs) * 40},                                                         //nolint:gosec // within MaxCap
 		{"edges × bends per edge", e * uint64(c.BendsPerEdge) * 16},                                  //nolint:gosec // within MaxCap
 		{"undo depth × ports per vertex", uint64(c.UndoDepth) * (400 + uint64(c.PortsPerVertex)*32)}, //nolint:gosec // within MaxCap
 		{"undo layouts × vertices", 2 * uint64(c.UndoLayouts) * v * 17},                              //nolint:gosec // within MaxCap

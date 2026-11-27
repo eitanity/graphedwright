@@ -119,7 +119,7 @@ func TestSchemaRefusals(t *testing.T) {
 		want string
 	}{
 		{gw.Caps{Edges: 1 << 24, BendsPerEdge: 1 << 24}, "the largest part is edges × bends per edge"},
-		{gw.Caps{Vertices: 1 << 24, AttrsPerElement: 1 << 10}, "the largest part is vertices × attributes per element"},
+		{gw.Caps{Vertices: 1 << 20, Attrs: 1 << 24}, "the largest part is attributes"},
 		{gw.Caps{Vertices: 1 << 22, UndoLayouts: 1 << 10}, "the largest part is undo layouts × vertices"},
 		{gw.Caps{UndoDepth: 1 << 24, PortsPerVertex: 1 << 10}, "the largest part is undo depth × ports per vertex"},
 		{gw.Caps{Edges: 1 << 24}, "over the limit of 1024 MiB; the largest part is edges"},

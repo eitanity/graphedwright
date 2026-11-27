@@ -84,7 +84,7 @@ func cloneSpecs(specs []AttrSpec) []AttrSpec {
 }
 
 // fits refuses a kind with more ports or attributes than the
-// capacities allow.
+// capacities allow, or more attributes with defaults than the pool.
 func (k *Kinds) fits(caps Caps) error {
 	for _, v := range k.vertex {
 		where := "vertex kind " + strconv.Quote(v.Name)
@@ -94,10 +94,16 @@ func (k *Kinds) fits(caps Caps) error {
 		if len(v.Attrs) > caps.AttrsPerElement {
 			return schemaError(where, itoa(len(v.Attrs))+" attributes exceed the limit of "+itoa(caps.AttrsPerElement))
 		}
+		if n := defaults(v.Attrs); n > caps.Attrs {
+			return schemaError(where, itoa(n)+" attributes with defaults exceed the document's "+itoa(caps.Attrs))
+		}
 	}
 	for _, e := range k.edge {
 		if len(e.Attrs) > caps.AttrsPerElement {
 			return schemaError("edge kind "+strconv.Quote(e.Name), itoa(len(e.Attrs))+" attributes exceed the limit of "+itoa(caps.AttrsPerElement))
+		}
+		if n := defaults(e.Attrs); n > caps.Attrs {
+			return schemaError("edge kind "+strconv.Quote(e.Name), itoa(n)+" attributes with defaults exceed the document's "+itoa(caps.Attrs))
 		}
 	}
 	return nil

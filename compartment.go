@@ -146,7 +146,7 @@ func (d *Document) fitted(i VertexIndex, own Size) Size {
 	kind := &d.kinds.vertex[v.Kind]
 	h, w, shown := d.TitleHeight(i), 0.0, false
 	for _, key := range kind.Compartments {
-		val := AttrValue(v.Attrs, key)
+		val := d.attrList(v.attrs).Value(key)
 		if val == "" {
 			continue
 		}
@@ -203,7 +203,7 @@ func runes(s string) int {
 func (d *Document) ShowsCompartments(v VertexIndex) bool {
 	x := &d.vertices[v]
 	for _, key := range d.kinds.vertex[x.Kind].Compartments {
-		if AttrValue(x.Attrs, key) != "" {
+		if d.attrList(x.attrs).Value(key) != "" {
 			return true
 		}
 	}

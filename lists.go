@@ -27,25 +27,57 @@ func (l PortList) At(i int) Port {
 // below 0.
 func (l PortList) Rest(i int) PortList { return PortList{l.s[min(max(i, 0), len(l.s)):]} }
 
-// AttrList is a list of attributes.
-type AttrList struct{ s []Attr }
+// AttrList is a list of attributes: a caller's slice, or an element's
+// chain in its document's pool.
+type AttrList struct {
+	s    []Attr
+	pool []attrSlot
+	head int32
+	n    int
+}
 
 // AttrsOf reads the caller's own attributes as a list.
-func AttrsOf(s []Attr) AttrList { return AttrList{s} }
+func AttrsOf(s []Attr) AttrList { return AttrList{s: s} }
 
 // Len is the number of attributes.
-func (l AttrList) Len() int { return len(l.s) }
+func (l AttrList) Len() int {
+	if l.pool != nil {
+		return l.n
+	}
+	return len(l.s)
+}
 
 // At is the ith attribute; out of range, the zero Attr.
 func (l AttrList) At(i int) Attr {
-	if i < 0 || i >= len(l.s) {
+	if i < 0 || i >= l.Len() {
 		return Attr{}
 	}
-	return l.s[i]
+	if l.pool == nil {
+		return l.s[i]
+	}
+	k := l.head
+	// bound: the chain, at most AttrsPerElement
+	for range i {
+		k = l.pool[k].next
+	}
+	return l.pool[k].a
 }
 
 // Value is the value of the attribute with the key, or "".
-func (l AttrList) Value(key string) string { return AttrValue(l.s, key) }
+func (l AttrList) Value(key string) string {
+	if l.pool == nil {
+		return AttrValue(l.s, key)
+	}
+	k := l.head
+	// bound: the chain, at most AttrsPerElement
+	for range l.n {
+		if l.pool[k].a.Key == key {
+			return l.pool[k].a.Value
+		}
+		k = l.pool[k].next
+	}
+	return ""
+}
 
 // PointList is a list of points. It holds a caller's slice, or one
 // point in itself (PointOf), which a copy of the list carries.

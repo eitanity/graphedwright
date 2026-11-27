@@ -24,6 +24,7 @@ func (d *Document) compact() {
 	n := 0
 	for i := range d.vertices {
 		if !d.vertices[i].Live {
+			d.attrDrop(&d.vertices[i].attrs)
 			d.vmap[i] = None
 			continue
 		}
@@ -42,6 +43,7 @@ func (d *Document) compact() {
 	m := 0
 	for i := range d.edges {
 		if !d.edges[i].Live {
+			d.attrDrop(&d.edges[i].attrs)
 			d.emap[i] = None
 			continue
 		}
@@ -71,20 +73,14 @@ func (d *Document) moveVertex(i, n int) {
 	v := d.vertices[i]
 	ports := d.portSlab[n*d.caps.PortsPerVertex : n*d.caps.PortsPerVertex+len(v.Ports)]
 	copy(ports, v.Ports)
-	attrs := d.vattrSlab[n*d.caps.AttrsPerElement : n*d.caps.AttrsPerElement+len(v.Attrs)]
-	copy(attrs, v.Attrs)
-	v.Ports, v.Attrs = ports, attrs
+	v.Ports = ports
 	d.vertices[n] = v
 }
 
 // moveEdge copies edge slot i to slot m, its attributes moving within
 // their slab.
 func (d *Document) moveEdge(i, m int) {
-	e := d.edges[i]
-	attrs := d.eattrSlab[m*d.caps.AttrsPerElement : m*d.caps.AttrsPerElement+len(e.Attrs)]
-	copy(attrs, e.Attrs)
-	e.Attrs = attrs
-	d.edges[m] = e
+	d.edges[m] = d.edges[i]
 }
 
 // relink rebuilds the adjacency lists from the edges in order.

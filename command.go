@@ -348,6 +348,9 @@ func (d *Document) addVertex(c Command) error {
 	if c.Size != (Size{}) && (!extent(c.Size.W) || !extent(c.Size.H)) {
 		return refusal(sizeRule)
 	}
+	if !d.attrRoom(defaults(kind.Attrs)) {
+		return d.attrsFull("a vertex of kind " + strconv.Quote(kind.Name))
+	}
 	n := len(d.vertices)
 	d.vertices = d.vertices[:n+1]
 	v := &d.vertices[n]
@@ -362,26 +365,13 @@ func (d *Document) addVertex(c Command) error {
 	}
 	v.Ports = d.portSlab[n*d.caps.PortsPerVertex : n*d.caps.PortsPerVertex+len(kind.Ports)]
 	copy(v.Ports, kind.Ports)
-	v.Attrs = d.vattrSlab[n*d.caps.AttrsPerElement : n*d.caps.AttrsPerElement]
-	v.Attrs = fillDefaults(v.Attrs, kind.Attrs)
+	d.attrDefaults(&v.attrs, kind.Attrs)
 	d.outHead[n], d.inHead[n] = None, None
 	d.kindCount[c.Kind]++
 	d.seq++
 	d.record(entry{cmd: c, seq: d.seq, vertex: VertexIndex(n)}) //nolint:gosec // bounded by the capacity
 	d.touchVertex(VertexIndex(n))                               //nolint:gosec // bounded by the capacity
 	return nil
-}
-
-// fillDefaults appends every attribute with a default; the slice has the
-// capacity for all of a kind's specifications.
-func fillDefaults(attrs []Attr, specs []AttrSpec) []Attr {
-	for _, s := range specs {
-		if s.Default != "" {
-			attrs = attrs[:len(attrs)+1]
-			attrs[len(attrs)-1] = Attr{Key: s.Key, Value: s.Default}
-		}
-	}
-	return attrs
 }
 
 // deleteVertex tombstones a vertex and the live edges at it.
@@ -467,6 +457,9 @@ func (d *Document) addEdge(c Command) error {
 			return err
 		}
 	}
+	if k := &d.kinds.edge[c.Kind]; !d.attrRoom(defaults(k.Attrs)) {
+		return d.attrsFull("an edge of kind " + strconv.Quote(k.Name))
+	}
 	n := len(d.edges)
 	d.edges = d.edges[:n+1]
 	e := &d.edges[n]
@@ -474,8 +467,7 @@ func (d *Document) addEdge(c Command) error {
 	if e.ID == "" {
 		e.ID = d.mintEdgeID()
 	}
-	e.Attrs = d.eattrSlab[n*d.caps.AttrsPerElement : n*d.caps.AttrsPerElement]
-	e.Attrs = fillDefaults(e.Attrs, d.kinds.edge[c.Kind].Attrs)
+	d.attrDefaults(&e.attrs, d.kinds.edge[c.Kind].Attrs)
 	d.nextOut[n], d.outHead[c.From] = d.outHead[c.From], int32(n) //nolint:gosec // bounded by the capacity
 	d.nextIn[n], d.inHead[c.To] = d.inHead[c.To], int32(n)        //nolint:gosec // bounded by the capacity
 	d.seq++

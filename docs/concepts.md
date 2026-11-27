@@ -27,16 +27,17 @@ viewport.
 ### Capacities
 
 A document is made with **capacities** (`gw.Caps`): how many vertices,
-edges, ports per vertex, attributes per element, bytes per label, undo
-steps, layouts the undo can reach back across, and bend points. Zero
-takes the default:
+edges, ports per vertex, attributes per element and in all, bytes per
+label, undo steps, layouts the undo can reach back across, and bend
+points. Zero takes the default:
 
 | Capacity | Default |
 |---|---|
 | `Vertices` | 4,096 |
 | `Edges` | 16,384 |
 | `PortsPerVertex` | 8 |
-| `AttrsPerElement` | 16 |
+| `AttrsPerElement` | 16, the most one vertex or edge carries |
+| `Attrs` | 4 per vertex and edge, shared by them all (fewer per element when `AttrsPerElement` is under 4) |
 | `LabelBytes` | 256 |
 | `UndoDepth` | 256 commands |
 | `UndoLayouts` | 8 |
@@ -46,7 +47,14 @@ Everything the document will ever hold is allocated when it is made, so
 editing never allocates and never grows. A command that would pass a
 capacity is refused, with an error that names the capacity; a host
 whose document has filled makes a larger one with `Grow`, which keeps
-what can be undone. This is
+what can be undone.
+
+The attributes come from one pool for the whole document, so one
+element can carry many while most carry few. A deleted element keeps
+its attributes, so that undo can bring it back, until `Compact`; undo
+and redo never need room the pool lacks. A schema whose kinds declare
+many attributes with defaults, which every element of the kind is
+given, may need a larger `Attrs`. This is
 what lets the same code run in TinyGo and keeps the browser editor free
 of garbage-collection pauses.
 

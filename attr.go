@@ -31,12 +31,11 @@ func (d *Document) setAttr(c Command) error {
 		if err := d.checkAttr(c, d.kinds.vertex[v.Kind].Attrs); err != nil {
 			return err
 		}
-		attrs, en, err := d.writeAttr(v.Attrs, c)
+		en, err := d.writeAttr(&v.attrs, c)
 		if err != nil {
 			return err
 		}
 		en.vertex, en.edge = c.Vertex, None
-		v.Attrs = attrs
 		d.seq++
 		en.seq = d.seq
 		d.record(en)
@@ -50,12 +49,11 @@ func (d *Document) setAttr(c Command) error {
 	if err := d.checkAttr(c, d.kinds.edge[e.Kind].Attrs); err != nil {
 		return err
 	}
-	attrs, en, err := d.writeAttr(e.Attrs, c)
+	en, err := d.writeAttr(&e.attrs, c)
 	if err != nil {
 		return err
 	}
 	en.vertex, en.edge = None, c.Edge
-	e.Attrs = attrs
 	d.seq++
 	en.seq = d.seq
 	d.record(en)
@@ -133,75 +131,65 @@ func joinChoices(choices []string) string {
 	return out
 }
 
-// writeAttr sets, adds or removes the attribute in the element's slice
-// and returns the new slice with the log entry recording what was
-// there. An empty value removes.
-func (d *Document) writeAttr(attrs []Attr, c Command) ([]Attr, entry, error) {
+// writeAttr sets, adds or removes the attribute in the element's chain
+// and returns the log entry recording what was there. An empty value
+// removes. Refused, it changes nothing.
+func (d *Document) writeAttr(ch *attrChain, c Command) (entry, error) {
 	en := entry{cmd: c}
-	at := -1
-	for i := range attrs {
-		if attrs[i].Key == c.Key {
-			at = i
-			break
-		}
-	}
-	if at >= 0 {
+	if at, slot := d.attrFind(*ch, c.Key); slot != noSlot {
 		en.hadAttr, en.at = true, at
-		en.prev = Command{Value: attrs[at].Value}
+		en.prev = Command{Value: d.attrPool[slot].a.Value}
 		if c.Value == "" {
-			copy(attrs[at:], attrs[at+1:])
-			return attrs[:len(attrs)-1], en, nil
+			d.attrRemoveAt(ch, at)
+			return en, nil
 		}
-		attrs[at].Value = c.Value
-		return attrs, en, nil
+		d.attrPool[slot].a.Value = c.Value
+		return en, nil
 	}
 	if c.Value == "" {
-		return attrs, en, nil
+		return en, nil
 	}
-	if len(attrs) == d.caps.AttrsPerElement {
-		return attrs, en, refusal("attribute limit " + itoa(d.caps.AttrsPerElement) + " reached on " + d.attrWhere(c))
+	if int(ch.n) == d.caps.AttrsPerElement {
+		return en, refusal("attribute limit " + itoa(d.caps.AttrsPerElement) + " reached on " + d.attrWhere(c))
 	}
-	en.at = len(attrs)
-	attrs = attrs[:len(attrs)+1]
-	attrs[len(attrs)-1] = Attr{Key: c.Key, Value: c.Value}
-	return attrs, en, nil
+	if !d.attrRoom(1) {
+		return en, d.attrsFull(d.attrWhere(c))
+	}
+	en.at = int(ch.n)
+	d.attrPush(ch, Attr{Key: c.Key, Value: c.Value})
+	return en, nil
 }
 
-// undoAttr puts an attribute back as the entry recorded it.
-func (d *Document) undoAttr(en entry) {
-	var attrs *[]Attr
+// chainOf is the attributes of the element the entry touched.
+func (d *Document) chainOf(en entry) *attrChain {
 	if en.vertex != None {
-		attrs = &d.vertices[en.vertex].Attrs
 		d.touchVertex(en.vertex)
-	} else {
-		attrs = &d.edges[en.edge].Attrs
-		d.touchEdge(en.edge)
+		return &d.vertices[en.vertex].attrs
 	}
+	d.touchEdge(en.edge)
+	return &d.edges[en.edge].attrs
+}
+
+// undoAttr puts an attribute back as the entry recorded it. Undone in
+// order, the commands after it have given back the slot it took or
+// freed, so the pool has room for it.
+func (d *Document) undoAttr(en entry) {
+	ch := d.chainOf(en)
 	switch {
 	case en.hadAttr && en.cmd.Value != "":
-		(*attrs)[en.at].Value = en.prev.Value
+		d.attrPool[d.attrAt(*ch, en.at)].a.Value = en.prev.Value
 	case en.hadAttr:
-		*attrs = (*attrs)[:len(*attrs)+1]
-		copy((*attrs)[en.at+1:], (*attrs)[en.at:])
-		(*attrs)[en.at] = Attr{Key: en.cmd.Key, Value: en.prev.Value}
+		if d.attrRoom(1) {
+			d.attrInsertAt(ch, en.at, Attr{Key: en.cmd.Key, Value: en.prev.Value})
+		}
 	case en.cmd.Value != "":
-		copy((*attrs)[en.at:], (*attrs)[en.at+1:])
-		*attrs = (*attrs)[:len(*attrs)-1]
+		d.attrRemoveAt(ch, en.at)
 	}
 }
 
 // redoAttr applies the entry's command again without logging.
 func (d *Document) redoAttr(en entry) {
-	var attrs *[]Attr
-	if en.vertex != None {
-		attrs = &d.vertices[en.vertex].Attrs
-		d.touchVertex(en.vertex)
-	} else {
-		attrs = &d.edges[en.edge].Attrs
-		d.touchEdge(en.edge)
-	}
-	// discarded: the command was applied once, with the attributes as
-	// they are again now, so it applies again.
-	next, _, _ := d.writeAttr(*attrs, en.cmd)
-	*attrs = next
+	// discarded: the command was applied once, with the attributes and
+	// the pool as they are again now, so it applies again.
+	_, _ = d.writeAttr(d.chainOf(en), en.cmd)
 }

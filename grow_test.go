@@ -57,7 +57,7 @@ func TestGrowKeepsUndo(t *testing.T) {
 	for _, d := range []*gw.Document{a, b} {
 		d.SetBends(0, []gw.Point{{X: 3, Y: 3}})
 	}
-	big := gw.Caps{Vertices: 64, Edges: 128, PortsPerVertex: 12, AttrsPerElement: 20, LabelBytes: 300, UndoDepth: 32, UndoLayouts: 4, BendsPerEdge: 2}
+	big := gw.Caps{Vertices: 64, Edges: 128, PortsPerVertex: 12, AttrsPerElement: 20, Attrs: 1024, LabelBytes: 300, UndoDepth: 32, UndoLayouts: 4, BendsPerEdge: 2}
 	g, err := b.Grow(big)
 	if err != nil {
 		t.Fatal(err)

@@ -13,7 +13,7 @@ func (d *Document) Vertex(v VertexIndex) VertexView {
 	if v < 0 || int(v) >= len(d.vertices) {
 		return VertexView{}
 	}
-	return VertexView{&d.vertices[v]}
+	return VertexView{&d.vertices[v], d}
 }
 
 // Edge reads the edge at the index, live or a tombstone; out of range,
@@ -22,12 +22,15 @@ func (d *Document) Edge(e EdgeIndex) EdgeView {
 	if e < 0 || int(e) >= len(d.edges) {
 		return EdgeView{}
 	}
-	return EdgeView{&d.edges[e]}
+	return EdgeView{&d.edges[e], d}
 }
 
 // VertexView reads one vertex of a document, by index. It reads the
 // document as it is at each call.
-type VertexView struct{ x *vertex }
+type VertexView struct {
+	x *vertex
+	d *Document
+}
 
 // Valid reports whether the view names a vertex index in use.
 func (v VertexView) Valid() bool { return v.x != nil }
@@ -94,7 +97,7 @@ func (v VertexView) Attrs() AttrList {
 	if v.x == nil {
 		return AttrList{}
 	}
-	return AttrList{v.x.Attrs}
+	return v.d.attrList(v.x.attrs)
 }
 
 // Placed reports whether a layout or a drag has given it a position.
@@ -117,7 +120,10 @@ func (v VertexView) Folded() bool { return v.x != nil && v.x.Folded }
 
 // EdgeView reads one edge of a document, by index. It reads the
 // document as it is at each call.
-type EdgeView struct{ x *edge }
+type EdgeView struct {
+	x *edge
+	d *Document
+}
 
 // Valid reports whether the view names an edge index in use.
 func (e EdgeView) Valid() bool { return e.x != nil }
@@ -183,7 +189,7 @@ func (e EdgeView) Attrs() AttrList {
 	if e.x == nil {
 		return AttrList{}
 	}
-	return AttrList{e.x.Attrs}
+	return e.d.attrList(e.x.attrs)
 }
 
 // Weight drives the stroke width when the kind says so; 0 for none.
