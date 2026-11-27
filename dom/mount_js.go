@@ -334,6 +334,7 @@ func (h *Handle) keydown(ev js.Value) any {
 		}
 	}
 	h.handle(edit.Event{Kind: edit.Key, Key: key, Modifiers: modifiers(ev)})
+	h.open()
 	if h.ed.State() == edit.EditingText {
 		// A character that began the editing is the input's first, not
 		// typed into it again by the browser.
@@ -348,10 +349,23 @@ func (h *Handle) doubleClick(ev js.Value) any {
 	ev.Call("preventDefault")
 	p := h.toDoc(ev.Get("clientX").Float(), ev.Get("clientY").Float())
 	h.handle(edit.Event{Kind: edit.DoubleClick, Point: p})
+	h.open()
 	if h.ed.State() == edit.EditingText {
 		h.showInput()
 	}
 	return nil
+}
+
+// open tells the host of the element the last event opened, of a kind
+// not edited in place, once it is drawn and reported.
+func (h *Handle) open() {
+	v, e, ok := h.ed.Opened()
+	if !ok || h.destroyed || h.inHost {
+		return
+	}
+	h.enter()
+	h.host.Opened(v, e)
+	h.leave()
 }
 
 // showInput puts the label input over the label being edited, as big

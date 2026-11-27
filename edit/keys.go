@@ -38,8 +38,8 @@ func (e *Editor) key(ev Event) error {
 		e.Unfocus()
 		e.layout = true
 	}
-	_, _, one := e.one()
-	return e.fire(gesture.Event{Kind: keyKind(ev), One: one}, input{ev: ev})
+	v, x, one := e.one()
+	return e.fire(gesture.Event{Kind: keyKind(ev), One: one, NoText: one && e.noText(v, x)}, input{ev: ev})
 }
 
 // keyKind is the gesture machine's name for a key press.
@@ -99,7 +99,15 @@ func (e *Editor) doubleClick(ev Event) error {
 		e.selV = push(e.selV, hit.Vertex)
 		return nil
 	}
-	return e.fire(gesture.Event{Kind: gesture.EvDoubleClick, Hit: hitOf(hit)}, input{p: p, hit: hit, ev: ev})
+	noText := false
+	switch hit.Kind {
+	case svg.VertexHit, svg.OutlineHit, svg.PortHit:
+		noText = e.noText(hit.Vertex, gw.None)
+	case svg.EdgeHit:
+		noText = e.noText(gw.None, hit.Edge)
+	case svg.Background:
+	}
+	return e.fire(gesture.Event{Kind: gesture.EvDoubleClick, Hit: hitOf(hit), NoText: noText}, input{p: p, hit: hit, ev: ev})
 }
 
 // deleteSelection removes the selected edges, then the vertices with

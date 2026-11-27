@@ -312,7 +312,8 @@ ch, err = e.Handle(edit.Event{Kind: edit.Key, Key: "Delete"})
   `Typed` and `ResizeHandle` report where the editor is, which is what
   a front end needs to draw it. `EditText` is what the label input
   starts with: the label, or the value of the attribute the kind edits
-  in its place (`EditAttr`). `Selected(dstV, dstE)` appends the
+  in its place (`EditAttr`). `Opened` is the element the last event
+  opened, of a `NoText` kind, which gets no input. `Selected(dstV, dstE)` appends the
   selection to buffers you give, within their capacities, as `EdgesAt`
   does.
 - **View:** `Zoom(factor)` zooms about the view's centre and `Fit()`
@@ -373,4 +374,4 @@ without pauses, and that keep each package's state its own:
 
 `make ci` checks all of these, with the linters and the project's own
 analyzers in `internal/lint`, and it checks the TinyGo build stays under
-896 KiB.
+960 KiB.

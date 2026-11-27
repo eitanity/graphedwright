@@ -172,6 +172,9 @@ def check(out, native, example):
         raise SystemExit(f"the functions' effects: {f['effects']}, changes heard {f['heard']}")
 
 
+    nt = out["notext"]
+    if nt["on"].get("ok") is not True or nt["opened"] != {"target": "edge", "id": "mn"} or nt["inputShown"] or nt["edgeLabel"] != "" or not nt["vertexInput"] or nt["more"] != 1:
+        raise SystemExit(f"a kind not edited in place: {nt}")
     c = out["ctx"]
     if c["load"].get("ok") is not True or c["on"].get("ok") is not True or c["setLabel"].get("ok") is not True:
         raise SystemExit(f"context: load {c['load']}, on {c['on']}, setLabel {c['setLabel']}")

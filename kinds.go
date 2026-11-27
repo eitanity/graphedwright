@@ -270,6 +270,11 @@ func (v VertexKindView) Holds(kind KindIndex) bool {
 // others (see VertexKind).
 func (v VertexKindView) Note() bool { return v.k != nil && v.k.Note }
 
+// NoText reports whether the kind is not edited in place: a
+// double-click or a typed key opens its element for the host's own
+// editor, with no input (see VertexKind).
+func (v VertexKindView) NoText() bool { return v.k != nil && v.k.NoText }
+
 // Annotated reports whether the kind's vertices keep a line under the
 // label for an annotation, above their compartments (see VertexKind).
 func (v VertexKindView) Annotated() bool { return v.k != nil && v.k.Annotated }
@@ -399,6 +404,10 @@ func (e EdgeKindView) LabelFormat() string {
 	}
 	return e.k.LabelFormat
 }
+
+// NoText reports whether the kind is not edited in place (see
+// EdgeKind).
+func (e EdgeKindView) NoText() bool { return e.k != nil && e.k.NoText }
 
 // EditAttr is the attribute the text input edits in place of the label.
 func (e EdgeKindView) EditAttr() string {

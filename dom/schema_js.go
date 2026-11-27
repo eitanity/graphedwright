@@ -69,7 +69,7 @@ func schemaFromJS(v js.Value) (gw.Schema, error) {
 }
 
 func vertexKindFromJS(s *gw.Schema, k js.Value) (gw.VertexKind, error) {
-	vk := gw.VertexKind{Name: str(k, "name"), Size: gw.Size{W: float(k, "w"), H: float(k, "h")}, Root: get(k, "root").Truthy(), Leaf: get(k, "leaf").Truthy(), Max: count(k, "max"), Dashed: get(k, "dashed").Truthy(), Container: get(k, "container").Truthy(), Keyword: str(k, "keyword"), MaxWidth: float(k, "maxWidth"), LabelFormat: str(k, "labelFormat"), EditAttr: str(k, "editAttr"), Note: get(k, "note").Truthy(), Frameless: get(k, "frameless").Truthy(), Annotated: get(k, "annotated").Truthy()}
+	vk := gw.VertexKind{Name: str(k, "name"), Size: gw.Size{W: float(k, "w"), H: float(k, "h")}, Root: get(k, "root").Truthy(), Leaf: get(k, "leaf").Truthy(), Max: count(k, "max"), Dashed: get(k, "dashed").Truthy(), Container: get(k, "container").Truthy(), Keyword: str(k, "keyword"), MaxWidth: float(k, "maxWidth"), LabelFormat: str(k, "labelFormat"), EditAttr: str(k, "editAttr"), Note: get(k, "note").Truthy(), Frameless: get(k, "frameless").Truthy(), Annotated: get(k, "annotated").Truthy(), NoText: get(k, "noText").Truthy()}
 	compartments := get(k, "compartments")
 	for j := 0; compartments.Type() == js.TypeObject && j < compartments.Length(); j++ {
 		vk.Compartments = append(vk.Compartments, compartments.Index(j).String())
@@ -92,7 +92,7 @@ func vertexKindFromJS(s *gw.Schema, k js.Value) (gw.VertexKind, error) {
 }
 
 func edgeKindFromJS(s gw.Schema, k js.Value) (gw.EdgeKind, error) {
-	ek := gw.EdgeKind{Name: str(k, "name"), SameKind: get(k, "sameKind").Truthy(), Arrow: get(k, "arrow").Truthy(), Weighted: get(k, "weighted").Truthy(), Dashed: get(k, "dashed").Truthy(), Stereotype: str(k, "stereotype"), LabelFormat: str(k, "labelFormat"), EditAttr: str(k, "editAttr")}
+	ek := gw.EdgeKind{Name: str(k, "name"), SameKind: get(k, "sameKind").Truthy(), Arrow: get(k, "arrow").Truthy(), Weighted: get(k, "weighted").Truthy(), Dashed: get(k, "dashed").Truthy(), Stereotype: str(k, "stereotype"), LabelFormat: str(k, "labelFormat"), EditAttr: str(k, "editAttr"), NoText: get(k, "noText").Truthy()}
 	var err error
 	if ek.Route, err = routeOf(str(k, "route")); err != nil {
 		return ek, err

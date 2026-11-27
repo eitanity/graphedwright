@@ -265,6 +265,27 @@ async function main() {
   ctx.unlistened = menuOn("#n");
   graphedwright.destroy(hn);
   out.ctx = ctx;
+  // A kind not edited in place: a double-click on its edge opens it for
+  // the page's "open" callback, with no input and no relabel; a vertex
+  // of a kind without it still opens the input.
+  const nt = {};
+  graphedwright.registerSchema("notext", { vertexKinds: [{ name: "box", shape: "rect", w: 100, h: 36, ports: [{ name: "in", side: "left" }, { name: "out", side: "right" }] }], edgeKinds: [{ name: "arrow", arrow: true, noText: true }] });
+  const hnt = graphedwright.create(clash, { schema: "notext" }).ok;
+  graphedwright.load(hnt, Object.assign({}, twoBoxes, { schema: "notext" }));
+  const ntOpened = [];
+  nt.on = graphedwright.on(hnt, "open", (o) => ntOpened.push(o));
+  const ntInput = () => clash.querySelector("textarea.graphedwright-label");
+  clash.querySelector("svg #mn path").dispatchEvent(new MouseEvent("dblclick", Object.assign({ button: 0, bubbles: true }, centreOf("#mn path"))));
+  await tick();
+  nt.opened = ntOpened[0] || null;
+  nt.inputShown = ntInput().style.display !== "none";
+  nt.edgeLabel = (graphedwright.export(hnt).ok.edges.find((x) => x.id === "mn") || {}).label || "";
+  clash.querySelector("svg #m").dispatchEvent(new MouseEvent("dblclick", Object.assign({ button: 0, bubbles: true }, centreOf("#m"))));
+  await tick();
+  nt.vertexInput = ntInput().style.display !== "none";
+  nt.more = ntOpened.length;
+  graphedwright.destroy(hnt);
+  out.notext = nt;
   // A hold: the user's drag moves nothing and the host element carries
   // data-held; the host's own calls still apply; load keeps the hold;
   // released, a drag moves again.

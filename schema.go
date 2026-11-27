@@ -99,7 +99,10 @@ type AttrSpec struct {
 // A label format builds the label drawn from the label as set and the
 // attributes (see NextLabelPart). EditAttr names an attribute the kind
 // declares that the editor's text input edits in place of the label,
-// for a kind whose label format draws it; empty edits the label.
+// for a kind whose label format draws it; empty edits the label. A
+// NoText kind is not edited in place: a double-click on one of its
+// vertices, or a key typed with one selected, selects it and opens it
+// for the host's own editor (see edit.Editor.Opened), with no input.
 // A note kind's vertices explain others: any container may hold one,
 // whatever its Contains lists, and an edge that joins one, an anchor, is
 // drawn straight between the two boxes and left out of the layout, which
@@ -128,6 +131,7 @@ type VertexKind struct {
 	Note         bool
 	Frameless    bool
 	Annotated    bool
+	NoText       bool
 }
 
 // KeywordHeight is the least height of a vertex kind with a keyword,
@@ -140,8 +144,9 @@ const KeywordHeight = 32
 // such as a generalisation between actors or between use cases. Head says how an arrow ends, and Tail what is
 // drawn where the edge starts; a stereotype, such as «include», is
 // drawn on every edge of the kind beside its label. A label format
-// builds the label drawn, and EditAttr names the attribute the text
-// input edits, as a vertex kind's do.
+// builds the label drawn, EditAttr names the attribute the text input
+// edits, and NoText says the kind is not edited in place, as a vertex
+// kind's do.
 type EdgeKind struct {
 	Name        string
 	From, To    []KindIndex
@@ -156,6 +161,7 @@ type EdgeKind struct {
 	Weighted    bool
 	LabelFormat string
 	EditAttr    string
+	NoText      bool
 }
 
 // Schema says what a document may contain. The editor's palette is the

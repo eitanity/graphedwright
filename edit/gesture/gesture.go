@@ -92,6 +92,7 @@ type Event struct {
 	Shift  bool // Shift held: the press adds to the selection
 	Handle bool // the press is on the resize handle of the one selected vertex
 	One    bool // exactly one element is selected, so its label can be edited
+	NoText bool // the element to edit, the one hit or the one selected, is of a kind not edited in place
 }
 
 // Actions is the set of things the editor must do after an event, one
@@ -126,6 +127,7 @@ const (
 	ActUndo                               // undo one command
 	ActRedo                               // redo one command
 	ActContext                            // note the context request, once the selection is settled
+	ActOpen                               // open the selected element for the host's own editor: its kind is not edited in place
 )
 
 // Machine is the editor's control state. Build it with New and change it
@@ -544,6 +546,9 @@ func (m Machine) key(e Event) (Machine, Actions, fsm.Outcome) {
 	case EvRedo:
 		return m, ActRedo, fsm.Moved
 	case EvStartText, EvType:
+		if e.NoText {
+			return m, ActOpen, fsm.Moved
+		}
 		m.state = EditingText
 		return m, ActStartText, fsm.Moved
 	case EvOtherKey, EvTab, EvPress, EvMove, EvRelease, EvEscape, EvPaletteVertex, EvPaletteEdge,
@@ -609,8 +614,11 @@ func (m Machine) doubleClick(e Event) (Machine, Actions, fsm.Outcome) {
 	case HitBackground:
 		return next, acts, fsm.Moved
 	case HitVertex, HitOutline, HitPort, HitEdge:
-		next.state = EditingText
 		// Alone: one of several selected is selected afresh.
+		if e.NoText {
+			return next, acts | ActClearSelection | ActSelectHit | ActOpen, fsm.Moved
+		}
+		next.state = EditingText
 		return next, acts | ActClearSelection | ActSelectHit | ActStartText, fsm.Moved
 	default:
 		return m, 0, fsm.Invalid

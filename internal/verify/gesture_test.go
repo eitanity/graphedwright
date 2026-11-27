@@ -30,12 +30,12 @@ func named(name func(v uint8) string) []uint8 {
 func gestureEvents() []gesture.Event {
 	hits := named(func(h uint8) string { return gesture.Hit(h).String() })
 	kinds := named(func(k uint8) string { return gesture.EventKind(k).String() })
-	evs := make([]gesture.Event, 1, 1+16*len(hits)*len(kinds)) // position 0 is the zero event
+	evs := make([]gesture.Event, 1, 1+32*len(hits)*len(kinds)) // position 0 is the zero event
 	for _, k := range kinds {
 		for _, h := range hits {
-			for flags := range 16 {
+			for flags := range 32 {
 				evs = append(evs, gesture.Event{Kind: gesture.EventKind(k), Hit: gesture.Hit(h),
-					Pan: flags&1 != 0, Shift: flags&2 != 0, Handle: flags&4 != 0, One: flags&8 != 0})
+					Pan: flags&1 != 0, Shift: flags&2 != 0, Handle: flags&4 != 0, One: flags&8 != 0, NoText: flags&16 != 0})
 			}
 		}
 	}
@@ -77,8 +77,8 @@ func (t gestureTable) Fire(m, e int) (fsm.Outcome, bool) {
 
 func (t gestureTable) Name(m, e int) string {
 	g, ev := t.machines[m], t.events[e]
-	return fmt.Sprintf("%s view=%t machine=%+v / %s on %s pan=%t shift=%t handle=%t one=%t",
-		g.State(), g.View(), g, ev.Kind, ev.Hit, ev.Pan, ev.Shift, ev.Handle, ev.One)
+	return fmt.Sprintf("%s view=%t machine=%+v / %s on %s pan=%t shift=%t handle=%t one=%t notext=%t",
+		g.State(), g.View(), g, ev.Kind, ev.Hit, ev.Pan, ev.Shift, ev.Handle, ev.One, ev.NoText)
 }
 
 // TestGestureTotal is merilo's Total for the gesture machine. It also

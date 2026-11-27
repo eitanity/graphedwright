@@ -77,8 +77,8 @@ func table(t *testing.T) ([]Event, []Machine) {
 			if EventKind(k).String() == invalidName || Hit(h).String() == invalidName {
 				continue
 			}
-			for f := range 16 {
-				evs = append(evs, Event{Kind: EventKind(k), Hit: Hit(h), Pan: f&1 != 0, Shift: f&2 != 0, Handle: f&4 != 0, One: f&8 != 0})
+			for f := range 32 {
+				evs = append(evs, Event{Kind: EventKind(k), Hit: Hit(h), Pan: f&1 != 0, Shift: f&2 != 0, Handle: f&4 != 0, One: f&8 != 0, NoText: f&16 != 0})
 			}
 		}
 	}
@@ -104,7 +104,7 @@ func table(t *testing.T) ([]Event, []Machine) {
 // an edit gesture or label editing, which view mode and a hold never do.
 const editWork = ActCommitText | ActCommitDrag | ActEndResize | ActEndConnect | ActPlace | ActRestoreDrag |
 	ActStartDrag | ActStartResize | ActBeginConnect | ActStartText | ActPlacing | ActChooseEdge | ActMoveDrag |
-	ActDelete | ActNudge | ActUndo | ActRedo
+	ActDelete | ActNudge | ActUndo | ActRedo | ActOpen
 
 // mode is a machine's mode: view or edit, held or not.
 func mode(m Machine) [2]bool { return [2]bool{m.View(), m.Held()} }

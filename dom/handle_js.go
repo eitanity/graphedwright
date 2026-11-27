@@ -51,6 +51,12 @@ type Host interface {
 	// the request settled is drawn and reported. The host's actions on
 	// it come later, from its own menu, through Apply.
 	Context(req edit.ContextRequest, client gw.Point)
+	// Opened reports that a vertex or an edge (the other is gw.None) of
+	// a kind not edited in place (NoText) was double-clicked, or typed
+	// at while selected: it is selected alone, and no input is shown,
+	// so that the host can move the focus to its own editor of it. It
+	// is called once the selection is drawn and reported.
+	Opened(v gw.VertexIndex, e gw.EdgeIndex)
 }
 
 // NoHost hears nothing. A host embeds it to implement only the methods
@@ -71,6 +77,9 @@ func (NoHost) EditingLabel(gw.VertexIndex, gw.EdgeIndex, string) {}
 
 // Context does nothing.
 func (NoHost) Context(edit.ContextRequest, gw.Point) {}
+
+// Opened does nothing.
+func (NoHost) Opened(gw.VertexIndex, gw.EdgeIndex) {}
 
 // DefaultMaxFollow is the most follow-up commands Changed may ask for in
 // one event when Options.MaxFollow is 0.

@@ -106,7 +106,7 @@ func fed(page, el js.Value, h *dom.Handle, t *host, r *report) cost {
 		held && !h.Holding() && moved != x0 && t.changed > 0, "held "+strconv.FormatBool(held)+", x "+num(x0)+" then "+num(moved)+", changes "+strconv.Itoa(t.changed))
 
 	// Ctrl+Z undoes it.
-	el.Call("dispatchEvent", js.Global().Get("KeyboardEvent").New("keydown", obj(map[string]any{"key": "z", "ctrlKey": true, bubbles: true})))
+	el.Call("dispatchEvent", js.Global().Get("KeyboardEvent").New("keydown", obj(map[string]any{keyField: "z", "ctrlKey": true, bubbles: true})))
 	undone := d.Vertex(a).Pos().X == x0
 
 	// A hover over a vertex whose label is cut draws it in full.

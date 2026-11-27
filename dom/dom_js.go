@@ -28,6 +28,7 @@ const (
 	cbError
 	cbEditLabel
 	cbContext
+	cbOpen
 	cbCount
 )
 
@@ -556,8 +557,8 @@ func annotate(j *jsHost, args []js.Value) js.Value {
 }
 
 // on(g, event, callback) registers a callback for "change", "select",
-// "error", "edit-label" or "context". With one for "context", the
-// browser's own menu is not shown on the drawing.
+// "error", "edit-label", "context" or "open". With one for "context",
+// the browser's own menu is not shown on the drawing.
 func on(j *jsHost, args []js.Value) js.Value {
 	if len(args) < 2 || args[0].Type() != js.TypeString || args[1].Type() != js.TypeFunction {
 		return fail("on(handle, event, callback)")
@@ -574,8 +575,10 @@ func on(j *jsHost, args []js.Value) js.Value {
 	case "context":
 		j.cbs[cbContext] = args[1]
 		j.h.context = true
+	case "open":
+		j.cbs[cbOpen] = args[1]
 	default:
-		return fail(`events are "change", "select", "error", "edit-label" and "context"`)
+		return fail(`events are "change", "select", "error", "edit-label", "context" and "open"`)
 	}
 	return result(true, nil)
 }
@@ -624,6 +627,24 @@ func (j *jsHost) EditingLabel(v gw.VertexIndex, e gw.EdgeIndex, text string) {
 	arg.Set("id", id)
 	arg.Set("text", text)
 	j.emit(cbEditLabel, arg)
+}
+
+// Opened passes the element opened to the page's "open" callback:
+// {target, id}, the target "vertex" or "edge".
+func (j *jsHost) Opened(v gw.VertexIndex, e gw.EdgeIndex) {
+	if j.cbs[cbOpen].Type() != js.TypeFunction {
+		return
+	}
+	target, id := "vertex", ""
+	if v != gw.None {
+		id = string(j.h.d.Vertex(v).ID())
+	} else {
+		target, id = "edge", string(j.h.d.Edge(e).ID())
+	}
+	arg := js.Global().Get("Object").New()
+	arg.Set("target", target)
+	arg.Set("id", id)
+	j.emit(cbOpen, arg)
 }
 
 // Context passes a context request to the page's "context" callback:

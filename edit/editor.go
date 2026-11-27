@@ -147,6 +147,9 @@ type Editor struct {
 	editV    gw.VertexIndex
 	editE    gw.EdgeIndex
 	ctx      ContextRequest // the last Context event
+	openV    gw.VertexIndex // the element the last event opened, of a kind not edited in place
+	openE    gw.EdgeIndex
+	opened   bool
 
 	changeV []gw.VertexIndex
 	changeE []gw.EdgeIndex
@@ -269,6 +272,23 @@ func (e *Editor) SelectedEdge(i int) gw.EdgeIndex {
 // Context is the last context request: after a Context event, what
 // the host's actions are on. The selection is what they apply to.
 func (e *Editor) Context() ContextRequest { return e.ctx }
+
+// Opened reports the vertex or the edge (the other is gw.None) the last
+// event opened: one of a kind not edited in place (NoText), double-
+// clicked or typed at, which is selected alone and given no input, so
+// that the host can move the focus to its own editor of it.
+func (e *Editor) Opened() (gw.VertexIndex, gw.EdgeIndex, bool) {
+	return e.openV, e.openE, e.opened
+}
+
+// noText reports whether the vertex's or the edge's kind is not edited
+// in place.
+func (e *Editor) noText(v gw.VertexIndex, x gw.EdgeIndex) bool {
+	if v != gw.None {
+		return e.d.Kinds().Vertex(e.d.Vertex(v).Kind()).NoText()
+	}
+	return x != gw.None && e.d.Kinds().Edge(e.d.Edge(x).Kind()).NoText()
+}
 
 // Hover is what the pointer was last over.
 func (e *Editor) Hover() svg.Hit { return e.hover }
@@ -518,6 +538,7 @@ func (e *Editor) resetChange() {
 		e.inE[x] = false
 	}
 	e.changeV, e.changeE, e.layout = e.changeV[:0], e.changeE[:0], false
+	e.opened = false
 }
 
 // push writes x after the last element of s, within the capacity New
@@ -643,6 +664,8 @@ func (e *Editor) do(a gesture.Actions, ge gesture.Event, in input) error {
 		e.redo()
 	case gesture.ActStartText:
 		e.startText(ge.Kind, in.ev.Key)
+	case gesture.ActOpen:
+		e.openV, e.openE, e.opened = e.one()
 	case gesture.ActCommitText:
 		return e.commitText(in.ev.Text)
 	case gesture.ActContext:

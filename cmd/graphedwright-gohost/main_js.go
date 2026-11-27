@@ -56,6 +56,8 @@ type host struct {
 	refusals  []string
 	selected  string // the last selection Selected was given, as the IDs it names
 	contexts  []edit.ContextRequest
+	opened    []string // the IDs Opened named
+	editing   int      // EditingLabel calls
 	client    gw.Point
 	ctxSel    string         // the selection when Context was called
 	ctxApply  error          // h.Apply from inside Context
@@ -125,6 +127,18 @@ func (t *host) Selected(sv []gw.VertexIndex, se []gw.EdgeIndex) {
 		se[i] = gw.None
 	}
 }
+
+// Opened records the element opened.
+func (t *host) Opened(v gw.VertexIndex, e gw.EdgeIndex) {
+	if v != gw.None {
+		t.opened = append(t.opened, string(t.h.Document().Vertex(v).ID()))
+		return
+	}
+	t.opened = append(t.opened, string(t.h.Document().Edge(e).ID()))
+}
+
+// EditingLabel counts the inputs shown.
+func (t *host) EditingLabel(gw.VertexIndex, gw.EdgeIndex, string) { t.editing++ }
 
 // Refused records a refusal.
 func (t *host) Refused(err error) { t.refusals = append(t.refusals, err.Error()) }
@@ -198,7 +212,7 @@ func run(page js.Value, r *report) {
 
 	// Ctrl+Z from the keyboard takes back the drag and its follow-up.
 	t.mode = followNone
-	el.Call("dispatchEvent", js.Global().Get("KeyboardEvent").New("keydown", obj(map[string]any{"key": "z", "ctrlKey": true, bubbles: true})))
+	el.Call("dispatchEvent", js.Global().Get("KeyboardEvent").New("keydown", obj(map[string]any{keyField: "z", "ctrlKey": true, bubbles: true})))
 	r.check("one undo takes back the edit and its follow-up", d.Vertex(a).Pos() == before && d.Vertex(a).Label() == "a", "label "+d.Vertex(a).Label()+" pos "+num(d.Vertex(a).Pos().X))
 	chains(page, el, h, t, a, r)
 	contexts(page, r)
@@ -209,6 +223,7 @@ func run(page js.Value, r *report) {
 	grown(page, r)
 	large(page, r)
 	moves(page, r, hostHover)
+	noText(page, r)
 }
 
 // chains checks follow-ups that cannot be completed: past the bound, or
@@ -272,7 +287,7 @@ func contexts(page js.Value, r *report) {
 		t.h = h
 		b := d.VertexByID("b")
 		x, y := centre(el, "b")
-		ev := js.Global().Get("MouseEvent").New("contextmenu", obj(map[string]any{"clientX": x, "clientY": y, "button": 2, bubbles: true, "cancelable": true}))
+		ev := js.Global().Get("MouseEvent").New("contextmenu", obj(map[string]any{clientX: x, clientY: y, buttonField: 2, bubbles: true, "cancelable": true}))
 		el.Call("querySelector", "#b").Call("dispatchEvent", ev)
 		prevented := ev.Get("defaultPrevented").Bool()
 		if !takes {
@@ -403,7 +418,7 @@ func lifecycle(el js.Value, h *dom.Handle, t *host, r *report) {
 		return
 	}
 	errLoad4 := h4.Load(empty)
-	_, errAdd := h4.Apply(gw.Command{Op: gw.AddVertex, Kind: 0, Text: "box", Pos: gw.Point{X: 200, Y: 100}})
+	_, errAdd := h4.Apply(gw.Command{Op: gw.AddVertex, Kind: 0, Text: boxKind, Pos: gw.Point{X: 200, Y: 100}})
 	scale := 0.0
 	if s := el.Call("querySelector", "svg"); !s.IsNull() && el.Call("querySelector", "svg g.vertex").Truthy() {
 		scale = s.Call("getScreenCTM").Get("a").Float()
@@ -419,7 +434,7 @@ func lifecycle(el js.Value, h *dom.Handle, t *host, r *report) {
 		r.check("mount an empty document", false, err.Error())
 		return
 	}
-	_, errAdd5 := h5.Apply(gw.Command{Op: gw.AddVertex, Kind: 0, Text: "box", Pos: gw.Point{X: 200, Y: 100}})
+	_, errAdd5 := h5.Apply(gw.Command{Op: gw.AddVertex, Kind: 0, Text: boxKind, Pos: gw.Point{X: 200, Y: 100}})
 	r.check("an empty document mounted is shown one unit to a pixel", errAdd5 == nil && math.Abs(screenScale(el)-1) < 0.01, "pixels to a unit "+num(screenScale(el))+" "+errText(errAdd5))
 	r.destroy(h5)
 }
@@ -461,11 +476,21 @@ func drag(el js.Value, id string, dx float64) {
 
 // pointerAt is a pointer event of the main button, held, at the point.
 func pointerAt(kind string, x, y float64, id int) js.Value {
-	return js.Global().Get("PointerEvent").New(kind, obj(map[string]any{"clientX": x, "clientY": y, "pointerId": id, "button": 0, "buttons": 1, "isPrimary": true, bubbles: true}))
+	return js.Global().Get("PointerEvent").New(kind, obj(map[string]any{clientX: x, clientY: y, "pointerId": id, buttonField: 0, "buttons": 1, "isPrimary": true, bubbles: true}))
 }
 
-// bubbles is the field of an event's init that sends it up the tree.
-const bubbles = "bubbles"
+// The fields of an event's init: bubbles sends it up the tree, key is
+// a key event's key, button a pointer's button.
+const (
+	bubbles     = "bubbles"
+	keyField    = "key"
+	buttonField = "button"
+	clientX     = "clientX"
+	clientY     = "clientY"
+)
+
+// boxKind is the basic schema's box, and the label of one added.
+const boxKind = "box"
 
 // obj is a plain object with the fields given.
 func obj(fields map[string]any) js.Value {

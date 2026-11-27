@@ -17,7 +17,7 @@ Build with either toolchain:
 GOOS=js GOARCH=wasm go build -trimpath -o graphedwright.wasm ./cmd/graphedwright-wasm
 cp "$(go env GOROOT)/lib/wasm/wasm_exec.js" .
 
-# TinyGo: under 896 KiB
+# TinyGo: under 960 KiB
 tinygo build -o graphedwright.wasm -target wasm -opt=z -no-debug -stack-size=32KB ./cmd/graphedwright-wasm
 cp "$(tinygo env TINYGOROOT)/targets/wasm_exec.js" .
 ```
@@ -133,6 +133,7 @@ default, in `create` and in `annotate`.
 | `"error"` | the text of a refusal, such as `edge would make a cycle: a → b → a` |
 | `"edit-label"` | `{id, text}`: a label, or the attribute its kind edits in its place, is about to be edited in the input, which starts with `text` |
 | `"context"` | `{target, id, port, x, y, clientX, clientY, keyboard, vertices: [id], edges: [id]}`: a context request on the drawing (below) |
+| `"open"` | `{target, id}`, the target `"vertex"` or `"edge"`: an element of a kind not edited in place (`noText`) was double-clicked or typed at; it is selected, and no input is shown, so the page can open its own editor of it |
 
 Callbacks run as a microtask, just after the call or the event that
 caused them, never in the middle of a redraw. One that throws is
@@ -281,7 +282,8 @@ func main() {
   When the document shown has filled, `g, err := h.Document().Grow(caps)`
   and `h.Load(g)` go on in a larger one, keeping what the user can undo.
 - **The host** implements `dom.Host`: `Changed`, `Selected`,
-  `Refused`, `EditingLabel` and `Context`. It embeds `dom.NoHost` to
+  `Refused`, `EditingLabel`, `Context` and `Opened`, which hears an
+  element of a `NoText` kind double-clicked or typed at. It embeds `dom.NoHost` to
   leave out the ones it doesn't need. Each method runs after the change
   it reports is drawn. The selection `Selected` is given is a copy,
   valid only for the call.
@@ -359,7 +361,7 @@ In edit mode the drawing shows a palette of the schema's kinds above it.
 | add a shape | drag a kind from the palette onto the drawing |
 | connect | drag from a port, or from the edge of a shape without ports (it shows a ring and a crosshair), to another shape |
 | choose a line kind | click an edge kind in the palette: new edges take it until it is clicked again; otherwise the first kind the two shapes allow is used |
-| edit a label | double-click a shape, an edge or a container, or select one and press Enter, press F2 or just start typing; Enter or a click elsewhere keeps the text, Shift+Enter starts a new line, Escape drops it. A kind with an `EditAttr` edits that attribute instead ([Schemas](schemas.md)) |
+| edit a label | double-click a shape, an edge or a container, or select one and press Enter, press F2 or just start typing; Enter or a click elsewhere keeps the text, Shift+Enter starts a new line, Escape drops it. A kind with an `EditAttr` edits that attribute instead, and a `NoText` kind is opened for the host's own editor with no input ([Schemas](schemas.md)) |
 | delete | Delete or Backspace |
 | nudge | the arrow keys, one grid step |
 | undo, redo | Ctrl+Z; Ctrl+Shift+Z or Ctrl+Y (Cmd on a Mac) |
