@@ -123,6 +123,9 @@ type Editor struct {
 	grid  float64
 	elemW float64 // the element's size in client units, for the viewport
 	elemH float64
+	// pixW and pixH are the element's size in CSS pixels, which Fit
+	// never scales the drawing past a unit to (SetElementSize).
+	pixW, pixH float64
 
 	selV     []gw.VertexIndex
 	selE     []gw.EdgeIndex
@@ -446,12 +449,24 @@ func (e *Editor) Zoom(f float64) gw.Change {
 	return gw.Change{Vertices: e.changeV, Edges: e.changeE, Layout: e.layout}
 }
 
-// Fit sets the view to the drawing's bounds, when it holds anything,
-// and reports the change, which names nothing but the view.
+// Fit sets the view to show the whole drawing, when it holds anything,
+// and reports the change, which names nothing but the view. It never
+// scales the drawing past a unit to a pixel of the element: a drawing
+// smaller than the element is shown at its size, centred
+// (svg.FitView). The element's size is SetElementSize's, or else a
+// Resize event's; while neither is known, the view is the bounds.
 func (e *Editor) Fit() gw.Change {
 	e.resetChange()
 	e.fit()
 	return gw.Change{Vertices: e.changeV, Edges: e.changeE, Layout: e.layout}
+}
+
+// SetElementSize gives the size in CSS pixels of the element the
+// drawing is shown in, for Fit alone: unlike a Resize event, it leaves
+// the points of the events as they are given, in document units, as
+// the browser binding gives them. A size not positive is unknown.
+func (e *Editor) SetElementSize(w, h float64) {
+	e.pixW, e.pixH = w, h
 }
 
 // toDoc maps client coordinates to document units through the viewport.

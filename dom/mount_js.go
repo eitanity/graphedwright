@@ -331,6 +331,9 @@ func (h *Handle) keydown(ev js.Value) any {
 		// With Ctrl these zoom the drawing, not the page.
 		if modifiers(ev)&edit.Ctrl != 0 {
 			ev.Call("preventDefault")
+			if key == "0" {
+				h.elementSize()
+			}
 		}
 	}
 	h.handle(edit.Event{Kind: edit.Key, Key: key, Modifiers: modifiers(ev)})

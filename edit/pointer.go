@@ -370,11 +370,16 @@ func (e *Editor) scale(f float64, p gw.Point) {
 	e.layout = true
 }
 
-// fit sets the viewport to the drawing's bounds, when it holds anything.
+// fit sets the viewport to show the whole drawing, when it holds
+// anything, at most a unit to a pixel of the element (Fit).
 func (e *Editor) fit() {
 	if e.d.LiveVertices() == 0 {
 		return
 	}
-	e.d.SetView(svg.Bounds(e.d))
+	w, h := e.pixW, e.pixH
+	if !(w > 0 && h > 0) {
+		w, h = e.elemW, e.elemH
+	}
+	e.d.SetView(svg.FitView(e.d, w, h))
 	e.layout = true
 }

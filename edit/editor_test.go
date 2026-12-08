@@ -1021,3 +1021,64 @@ func TestExpanded(t *testing.T) {
 		t.Error("dragging: a vertex expanded")
 	}
 }
+
+// TestFitActualSize: Fit and Ctrl+0 never scale the drawing past a unit
+// to a pixel of the element: a drawing smaller than the element is
+// shown at its size, centred on its bounds; one larger is fitted to the
+// element, as before; the element's size is SetElementSize's, or else a
+// Resize event's, and kept across Reset; zooming in still goes past a
+// unit to a pixel.
+func TestFitActualSize(t *testing.T) {
+	d, e := fixture(t, gw.Caps{})
+	b := svg.Bounds(d)
+	if b.W >= 800 || b.H >= 200 {
+		t.Fatalf("the fixture's bounds %+v are not within 800 by 200", b)
+	}
+	centred := gw.Viewport{X: b.X + b.W/2 - 400, Y: b.Y + b.H/2 - 100, W: 800, H: 200}
+	scale := func() float64 { return math.Min(800/d.View().W, 200/d.View().H) }
+
+	e.SetElementSize(800, 200)
+	d.SetView(gw.Viewport{X: 10, Y: 10, W: 20, H: 20})
+	if ch := e.Fit(); !ch.Layout || d.View() != centred {
+		t.Errorf("Fit in 800 by 200: %+v, want %+v", d.View(), centred)
+	}
+	d.SetView(gw.Viewport{X: 10, Y: 10, W: 20, H: 20})
+	send(t, e, key("0", edit.Ctrl))
+	if d.View() != centred {
+		t.Errorf("Ctrl+0 in 800 by 200: %+v, want %+v", d.View(), centred)
+	}
+	// Zoom in still goes past a unit to a pixel.
+	e.Zoom(2)
+	if s := scale(); s != 2 {
+		t.Errorf("zoom in after a fit: scale %g, want 2", s)
+	}
+	// An element narrower than the drawing: fitted to it, scaled down.
+	e.SetElementSize(b.W/2, 200)
+	e.Fit()
+	if d.View() != b {
+		t.Errorf("Fit in %g by 200: %+v, want the bounds %+v", b.W/2, d.View(), b)
+	}
+	// The size is kept across a Reset, as the binding's Load does one.
+	e.SetElementSize(800, 200)
+	if !e.Reset(d, edit.Edit, 8) {
+		t.Fatal("Reset refused")
+	}
+	e.Fit()
+	if d.View() != centred {
+		t.Errorf("Fit after Reset: %+v, want %+v", d.View(), centred)
+	}
+	// A size not known: the bounds.
+	e.SetElementSize(0, 0)
+	e.Fit()
+	if d.View() != b {
+		t.Errorf("Fit of no size: %+v, want the bounds %+v", d.View(), b)
+	}
+
+	// From a Resize event, where the editor maps client points itself.
+	d2, e2 := fixture(t, gw.Caps{})
+	send(t, e2, edit.Event{Kind: edit.Resize, Point: pt(800, 200)})
+	e2.Fit()
+	if d2.View() != centred {
+		t.Errorf("Fit after Resize: %+v, want %+v", d2.View(), centred)
+	}
+}

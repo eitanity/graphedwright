@@ -815,6 +815,21 @@ const Margin = 24
 // viewport the host left empty takes; an empty document gets a unit box.
 func Bounds(d *gw.Document) gw.Viewport { return bounds(d) }
 
+// FitView is the view that shows the whole drawing in an element of w
+// by h CSS pixels, never scaled past one unit to a pixel: its bounds,
+// or, when they fit the element whole, a view the element's size
+// centred on them, so that a small drawing is shown at its size. A size
+// not positive, or past gw.MaxCoord, is unknown and gives the bounds.
+func FitView(d *gw.Document, w, h float64) gw.Viewport {
+	b := bounds(d)
+	if !(w > 0 && w <= gw.MaxCoord && h > 0 && h <= gw.MaxCoord) || b.W > w || b.H > h {
+		return b
+	}
+	// The halves are rounded before they are taken away, so that no
+	// target fuses the two into a multiply-add.
+	return gw.Viewport{X: b.X - float64((w-b.W)/2), Y: b.Y - float64((h-b.H)/2), W: w, H: h}
+}
+
 // bounds is the box around every live vertex and every bend, with a
 // margin, for a viewport the host left empty; an empty document gets a
 // unit box. An actor's label, which is not cut, counts at the default

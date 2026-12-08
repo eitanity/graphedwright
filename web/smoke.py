@@ -165,6 +165,13 @@ def check(out, native, example):
     if 'icon "evil": path 0: at byte 0' not in c["bad"].get("error", ""):
         raise SystemExit(f"icon refusal: {c['bad']}")
 
+    a = out["actual"]
+    one = lambda x: abs(x - 1) < 1e-6
+    if a["load"].get("ok") is not True or not one(a["loaded"]) or not abs(a["zoomedIn"] - 2) < 1e-6 or not one(a["fitted"]):
+        raise SystemExit(f"a small drawing is not shown at its size: {a}")
+    if not (a["wideLoaded"] < 0.5 and abs(a["wideFitted"] - a["wideLoaded"]) < 1e-6):
+        raise SystemExit(f"a wide drawing is not fitted to its element: {a}")
+
     f = out["fns"]
     for key in ("on", "zoom", "fit", "setLabel", "setAttr", "addPort", "deletePort", "redo"):
         if f[key].get("ok") is not True:

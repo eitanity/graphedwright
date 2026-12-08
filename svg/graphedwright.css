@@ -2,6 +2,9 @@
    nothing here is required. */
 
 .graphedwright { font-family: system-ui, sans-serif; font-size: 12px; }
+/* A drawing rendered without a view is its own size, a unit to a
+   pixel; one wider than its room is scaled down to it. */
+svg.graphedwright[width] { max-width: 100%; height: auto; }
 
 .graphedwright .vertex .shape { fill: #f5f7fa; stroke: #4a5568; stroke-width: 1.2; }
 .graphedwright .vertex .label { fill: #1a202c; }

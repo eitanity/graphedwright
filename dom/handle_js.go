@@ -375,13 +375,14 @@ func (h *Handle) relayout(o layout.Options, flow string) (layout.Result, error) 
 	return res, nil
 }
 
-// fitView sets the viewport to the drawing's bounds when any vertex
-// lies outside it, so a layout is never off the screen.
+// fitView shows the whole drawing when any vertex lies outside the
+// viewport, so a layout is never off the screen, at most a unit to a
+// pixel, so a small drawing is shown at its size (svg.FitView).
 func (h *Handle) fitView() {
+	w, ht := h.elementSize()
 	if h.d.LiveVertices() == 0 {
 		// Nothing to fit: one unit to a pixel of the drawing, so that a
 		// vertex placed in it is drawn at its size.
-		w, ht := h.drawing().Get("clientWidth").Float(), h.drawing().Get("clientHeight").Float()
 		if w <= 0 || ht <= 0 {
 			w, ht = 800, 480
 		}
@@ -394,8 +395,17 @@ func (h *Handle) fitView() {
 	x0, y0, x1, y1 := b.X+svg.Margin, b.Y+svg.Margin, b.X+b.W-svg.Margin, b.Y+b.H-svg.Margin
 	v := h.d.View()
 	if v.W <= 0 || v.H <= 0 || x0 < v.X || y0 < v.Y || x1 > v.X+v.W || y1 > v.Y+v.H {
-		h.d.SetView(b)
+		h.d.SetView(svg.FitView(h.d, w, ht))
 	}
+}
+
+// elementSize reads the drawing's size in CSS pixels and gives it to
+// the editor, whose Fit scales no further than a unit to a pixel.
+func (h *Handle) elementSize() (w, ht float64) {
+	el := h.drawing()
+	w, ht = el.Get("clientWidth").Float(), el.Get("clientHeight").Float()
+	h.ed.SetElementSize(w, ht)
+	return w, ht
 }
 
 // Zoom zooms the view about its centre, in by a factor above 1 and out
@@ -444,11 +454,14 @@ func (h *Handle) Release() error {
 	return nil
 }
 
-// Fit sets the view to the drawing's bounds.
+// Fit sets the view to show the whole drawing, at most a unit to a
+// pixel, so a drawing smaller than the element is shown at its size,
+// centred.
 func (h *Handle) Fit() error {
 	if err := h.refuse(); err != nil {
 		return err
 	}
+	h.elementSize()
 	h.d.Group()
 	h.report(h.ed.Fit(), nil)
 	return nil

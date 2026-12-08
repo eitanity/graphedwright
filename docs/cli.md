@@ -17,7 +17,9 @@ graphedwright render -f document.json [--layout [--flow top-to-bottom]] [--css] 
 ```
 
 Writes the drawing to standard output. A document without positions is
-laid out as it is read.
+laid out as it is read. A document without a view is drawn at its own
+size, a unit to a pixel: the SVG's `width` and `height` are its
+bounds'.
 
 | Flag | Meaning |
 |---|---|

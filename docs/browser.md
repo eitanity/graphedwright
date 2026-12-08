@@ -95,7 +95,7 @@ throws. The first argument of every call after `create` is the handle
 | `addPort(g, {name, side, max})` | gives the one selected vertex a port of its own; `side` is `"left"`, `"right"`, `"top"` or `"bottom"` |
 | `deletePort(g, name)` | removes a port of the one selected vertex's own that no edge uses |
 | `zoom(g, factor)` | zooms the view about its centre: in by a factor above 1, out by one below |
-| `fit(g)` | sets the view to the drawing's bounds |
+| `fit(g)` | shows the whole drawing, scaled down to fit the element when it is larger, and at its own size, a unit to a pixel and centred, when it is smaller |
 | `find(g, text, after)` | the ID of the next vertex after the one with the ID `after`, or from the first, whose label or ID holds the text, its case folded; `null` for none |
 | `reveal(g, id)` | unfolds the folds a vertex is in, as one step for undo, selects it and centres it |
 | `fold(g, id)`, `unfold(g, id)` | folds a container into one vertex, or unfolds it, as a command |
@@ -371,7 +371,7 @@ In edit mode the drawing shows a palette of the schema's kinds above it.
 | context menu | right-click, Ctrl+click on a Mac, the menu key or a long press: the page's menu, when it listens for `"context"`, else the browser's |
 | step through | Tab selects the next shape |
 | pan | scroll, drag with the middle button, or Alt+drag |
-| zoom | Ctrl+scroll or pinch; the + and − buttons, or Ctrl+= and Ctrl+-; Fit, or Ctrl+0, shows the whole drawing |
+| zoom | Ctrl+scroll or pinch; the + and − buttons, or Ctrl+= and Ctrl+-; Fit, or Ctrl+0, shows the whole drawing, never larger than its own size |
 
 A refused edit, such as an edge the schema does not allow or one that
 would close a cycle, changes nothing and is reported through the
@@ -384,7 +384,10 @@ Everything in the drawing is addressable by class and ID, so a page can
 restyle it with CSS or script it.
 
 - **`svg.graphedwright`** is the root, with `data-mode="view"` or
-  `"edit"`.
+  `"edit"`. A drawing rendered from a document with no view, as the
+  command line renders one, carries `width` and `height`, its own size
+  in pixels, and the default stylesheet scales it down to its room
+  when it is wider.
 - **Groups:** `g.containers`, `g.edges`, `g.vertices` and `g.overlay`,
   drawn in that order. The overlay's `rect.handle` is the resize handle.
 - **Around the drawing:** the host holds `.graphedwright-palette` in

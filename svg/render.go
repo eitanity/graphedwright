@@ -175,15 +175,8 @@ func (r *Renderer) Render(d *gw.Document, opts Options, w io.Writer) error {
 	o.Reset(w)
 	r.room(d)
 	opts = opts.filled()
-	view := d.View()
-	if !usable(view) {
-		view = bounds(d)
-	}
-	o.Str(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="`)
-	o.Point(view.X, view.Y)
-	o.Byte(' ')
-	o.Point(view.W, view.H)
-	o.Str(`" class="graphedwright" data-mode="`)
+	viewBox(o, d)
+	o.Str(` class="graphedwright" data-mode="`)
 	if opts.Mode == Edit {
 		o.Str("edit")
 	} else {
@@ -233,6 +226,26 @@ func (r *Renderer) Render(d *gw.Document, opts Options, w io.Writer) error {
 	o.Byte('\n')
 	o.Flush()
 	return o.Err()
+}
+
+// viewBox opens the root element with its viewBox: the document's
+// viewport, or, when it has none it can use, the drawing's bounds with
+// their own size as its width and height, a unit to a pixel, so that a
+// drawing is not scaled up to fill what it is shown in.
+func viewBox(o *out, d *gw.Document) {
+	view, sized := d.View(), false
+	if !usable(view) {
+		view, sized = bounds(d), true
+	}
+	o.Str(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="`)
+	o.Point(view.X, view.Y)
+	o.Byte(' ')
+	o.Point(view.W, view.H)
+	o.Byte('"')
+	if sized {
+		o.NumAttr("width", view.W)
+		o.NumAttr("height", view.H)
+	}
 }
 
 // RenderVertex writes one vertex's element alone, for a host that

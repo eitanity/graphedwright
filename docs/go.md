@@ -327,7 +327,13 @@ ch, err = e.Handle(edit.Event{Kind: edit.Key, Key: "Delete"})
   does.
 - **View:** `Zoom(factor)` zooms about the view's centre and `Fit()`
   shows the whole drawing, for a front end's buttons; Ctrl with `=`,
-  `-` and `0` do the same from the keyboard.
+  `-` and `0` do the same from the keyboard. `Fit` never scales the
+  drawing past a unit to a pixel: one smaller than the element is shown
+  at its size, centred. It knows the element's size from
+  `SetElementSize(w, h)`, in CSS pixels, which leaves the events' points
+  as they are given, or else from a `Resize` event; knowing neither, it
+  takes the drawing's bounds. `svg.FitView(d, w, h)` is the view it
+  sets.
   `Overlay(&opts)` fills the renderer's options to draw the selection,
   the feedback, and the cut texts of the vertex under the pointer
   (`Expanded()`); `SetExpand(false)` turns that last off.

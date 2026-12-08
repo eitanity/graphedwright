@@ -405,6 +405,31 @@ async function main() {
   large.badWay = graphedwright.focus(hlg, 1, "sideways");
   graphedwright.destroy(hlg);
   out.large = large;
+  // A small drawing is shown at its size, never scaled up to fill its
+  // element, on load and on fit; zooming in still goes past a unit to a
+  // pixel; a drawing wider than its element is scaled down to it.
+  const sized = document.createElement("div");
+  sized.style.cssText = "width:793px;height:342px";
+  document.body.appendChild(sized);
+  const hs = graphedwright.create(sized, { schema: "basic", mode: "view" }).ok;
+  const scale = () => sized.querySelector("svg").getScreenCTM().a;
+  const actual = {};
+  actual.load = graphedwright.load(hs, { schema: "basic", vertices: [{ id: "one", kind: "box", label: "one", x: 100, y: 60, placed: true }], edges: [] });
+  actual.loaded = scale();
+  graphedwright.zoom(hs, 2);
+  actual.zoomedIn = scale();
+  graphedwright.fit(hs);
+  actual.fitted = scale();
+  const row = [];
+  for (let i = 0; i < 12; i++) row.push({ id: "w" + i, kind: "box", label: "w" + i, x: 100 + 200 * i, y: 60, placed: true });
+  graphedwright.load(hs, { schema: "basic", vertices: row, edges: [] });
+  actual.wideLoaded = scale();
+  graphedwright.zoom(hs, 2);
+  graphedwright.fit(hs);
+  actual.wideFitted = scale();
+  graphedwright.destroy(hs);
+  sized.remove();
+  out.actual = actual;
   out.afterDestroy = graphedwright.svg(h2);
   document.getElementById("out").textContent = JSON.stringify(out);
 }

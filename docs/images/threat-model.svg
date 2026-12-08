@@ -1,7 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-94 -70 807 260" class="graphedwright" data-mode="view" role="img" aria-labelledby="graphedwright-title"><title id="graphedwright-title"></title><desc></desc><style>/* The default look of a graphedwright drawing. A host styles by class;
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-94 -86 919 292" width="919" height="292" class="graphedwright" data-mode="view" role="img" aria-labelledby="graphedwright-title"><title id="graphedwright-title"></title><desc></desc><style>/* The default look of a graphedwright drawing. A host styles by class;
    nothing here is required. */
 
 .graphedwright { font-family: system-ui, sans-serif; font-size: 12px; }
+/* A drawing rendered without a view is its own size, a unit to a
+   pixel; one wider than its room is scaled down to it. */
+svg.graphedwright[width] { max-width: 100%; height: auto; }
 
 .graphedwright .vertex .shape { fill: #f5f7fa; stroke: #4a5568; stroke-width: 1.2; }
 .graphedwright .vertex .label { fill: #1a202c; }
@@ -11,8 +14,10 @@
 .graphedwright .vertex .box { fill: transparent; stroke: none; }
 .graphedwright .vertex .store { stroke: none; }
 .graphedwright .vertex .figure { fill: none; stroke: #4a5568; stroke-width: 1.2; }
+.graphedwright .vertex .shape .mark { fill: #4a5568; }
 .graphedwright .vertex.dashed .shape { stroke-dasharray: 6 4; }
 .graphedwright .port { fill: #ffffff; stroke: #4a5568; stroke-width: 1; }
+.graphedwright .port-label { fill: #4a5568; font-size: 10px; }
 
 .graphedwright .edge path { fill: none; stroke: #718096; }
 .graphedwright .edge .label { fill: #2d3748; }
@@ -20,9 +25,40 @@
 .graphedwright .arrowhead path { fill: #718096; stroke: none; }
 .graphedwright .arrowhead.open path { fill: none; stroke: #718096; stroke-width: 1.5; }
 .graphedwright .arrowhead.hollow path { fill: #ffffff; stroke: #718096; stroke-width: 1.2; }
+.graphedwright .arrowhead circle { fill: #718096; stroke: none; }
+.graphedwright .tail path { fill: #718096; stroke: #718096; stroke-width: 1.2; }
+.graphedwright .tail.hollow path { fill: #ffffff; }
+.graphedwright .tail.plus circle { fill: #ffffff; stroke: #718096; stroke-width: 1.2; }
+.graphedwright .tail.plus path { fill: none; }
 .graphedwright .edge.dashed path { stroke-dasharray: 6 4; }
 .graphedwright .edge .stereotype { fill: #4a5568; font-size: 11px; }
+.graphedwright .vertex .keyword { fill: #4a5568; font-size: 11px; }
+.graphedwright .vertex .compartment line { stroke: #718096; stroke-width: 1; }
+.graphedwright .vertex .compartment .entry { fill: #2d3748; font-size: 11px; }
 .graphedwright .edge text { paint-order: stroke; stroke: #ffffff; stroke-width: 3px; stroke-linejoin: round; }
+
+/* An icon is drawn in currentColor, its color the fill of the text it
+   goes before. */
+.graphedwright .icon .line { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+.graphedwright .icon .mark { fill: currentColor; stroke: none; }
+.graphedwright .vertex .compartment .icon { color: #2d3748; }
+.graphedwright .edge .icon { color: #2d3748; }
+
+/* A folded container is drawn as one vertex, with the number it holds;
+   edges a fold brings together are drawn as one, with their number. What
+   is out of a focus is dimmed. */
+.graphedwright .vertex.folded &gt; .shape { fill: #edf2f7; stroke-width: 2; }
+.graphedwright .count { fill: #4a5568; font-size: 10px; }
+.graphedwright .edge .count { paint-order: stroke; stroke: #ffffff; stroke-width: 3px; stroke-linejoin: round; }
+.graphedwright .dim { opacity: 0.25; }
+
+/* A text cut to fit is followed by itself in full, not displayed; on
+   hover the full text takes the cut one's place, with a halo to read
+   over what it overruns. A vertex drawn later can still cover it; the
+   browser binding draws it in the overlay as well, over everything. */
+.graphedwright .vertex:hover .cut { display: none; }
+.graphedwright .vertex:hover .full { display: inline; }
+.graphedwright .vertex .full { paint-order: stroke; stroke: #ffffff; stroke-width: 3px; stroke-linejoin: round; }
 
 /* A selected vertex is outlined; a selected edge has a halo as wide as
    the stroke-width the renderer writes on it, which a width here would
@@ -32,6 +68,11 @@
 .graphedwright .overlay .ghost { fill: none; stroke: #3182ce; stroke-width: 1.5; stroke-dasharray: 4 3; }
 .graphedwright .overlay .marquee { fill: rgba(49, 130, 206, 0.08); stroke: #3182ce; stroke-width: 1; }
 .graphedwright .overlay .handle { fill: #ffffff; stroke: #3182ce; stroke-width: 1.5; cursor: nwse-resize; }
+.graphedwright .overlay .expanded { pointer-events: none; }
+.graphedwright .overlay .expanded .backing { fill: #ffffff; stroke: none; }
+.graphedwright .overlay .expanded text { fill: #1a202c; }
+.graphedwright .overlay .expanded .keyword, .graphedwright .overlay .expanded .entry { fill: #2d3748; font-size: 11px; }
+.graphedwright .overlay .expanded .annotation { fill: #4a5568; font-size: 10px; }
 .graphedwright .overlay .target .ring { fill: none; stroke: #3182ce; stroke-opacity: 0.35; cursor: crosshair; pointer-events: stroke; }
 
 .graphedwright[data-mode="edit"] .vertex { cursor: move; }
@@ -53,4 +94,4 @@
 .graphedwright-zoom { position: absolute; right: 8px; bottom: 8px; display: flex; gap: 4px; }
 .graphedwright-zoom button { min-width: 28px; }
 .graphedwright-chosen { background: #bee3f8; border-color: #3182ce; }
-</style><defs><marker id="arrow-0" class="arrowhead kind-data_flow" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z"/></marker></defs><g class="containers"><g class="vertex kind-trust_boundary container dashed unplaced" id="dc" data-kind="trust boundary" transform="translate(418.5 60)" data-trust="partial"><rect class="shape" x="-270.5" y="-106" width="541" height="212" rx="6"/><text class="label" x="-262.5" y="-92" text-anchor="start">Data centre</text></g><g class="vertex kind-trust_boundary container dashed unplaced" id="core" data-kind="trust boundary" transform="translate(592 70)" data-trust="trusted"><rect class="shape" x="-81" y="-80" width="162" height="160" rx="6"/><text class="label" x="-73" y="-66" text-anchor="start">Database zone</text></g></g><g class="edges"><g class="edge kind-data_flow" id="f1" data-kind="data flow" data-from="user" data-to="web" data-encrypted="yes" data-authenticated="yes" data-protocol="HTTPS"><path d="M 70 66.5 L 155.14 69.54" stroke-width="1.5" marker-end="url(#arrow-0)"/><text class="label" x="117.07" y="63.43" text-anchor="middle">orders</text></g><g class="edge kind-data_flow" id="f2" data-kind="data flow" data-from="idp" data-to="web" data-encrypted="yes" data-authenticated="yes" data-protocol="OIDC"><path d="M 70 116 L 162.46 89.58" stroke-width="1.5" marker-end="url(#arrow-0)"/><text class="label" x="120.56" y="96.81" text-anchor="middle">ID token</text></g><g class="edge kind-data_flow" id="f3" data-kind="data flow" data-from="web" data-to="api" data-encrypted="no" data-authenticated="yes" data-protocol="HTTP" data-threats="I: plaintext inside the data centre"><path d="M 284 72 L 323 72" stroke-width="1.5" marker-end="url(#arrow-0)"/><text class="label" x="308" y="67.25" text-anchor="middle">REST</text></g><g class="edge kind-data_flow" id="f4" data-kind="data flow" data-from="api" data-to="db" data-encrypted="yes" data-authenticated="yes" data-protocol="TLS"><path d="M 450.54 64.98 L 518.06 56.87" stroke-width="1.5" marker-end="url(#arrow-0)"/><text class="label" x="488.77" y="55.64" text-anchor="middle">SQL</text></g><g class="edge kind-data_flow" id="f5" data-kind="data flow" data-from="api" data-to="audit" data-encrypted="no" data-authenticated="no" data-protocol="syslog" data-threats="T, R"><path d="M 448.18 83.24 L 518.17 97.23" stroke-width="1.5" marker-end="url(#arrow-0)"/><text class="label" x="487.59" y="86.37" text-anchor="middle">events</text></g></g><g class="vertices"><g class="vertex kind-external_entity unplaced" id="user" data-kind="external entity" transform="translate(0 64)" data-trust="untrusted"><rect class="shape" x="-70" y="-24" width="140" height="48"/><text class="label" x="0" y="4" text-anchor="middle">User</text></g><g class="vertex kind-external_entity unplaced" id="idp" data-kind="external entity" transform="translate(0 136)" data-trust="partial"><rect class="shape" x="-70" y="-24" width="140" height="48"/><text class="label" x="0" y="4" text-anchor="middle">Identity provider</text></g><g class="vertex kind-process unplaced" id="web" data-kind="process" transform="translate(224 72)" data-trust="partial" data-threats="S: session theft; D: request floods"><ellipse class="shape" cx="0" cy="0" rx="60" ry="32"/><text class="label" x="0" y="4" text-anchor="middle">Web app</text></g><g class="vertex kind-process unplaced" id="api" data-kind="process" transform="translate(392 72)" data-trust="partial"><ellipse class="shape" cx="0" cy="0" rx="60" ry="32"/><text class="label" x="0" y="4" text-anchor="middle">Orders API</text></g><g class="vertex kind-data_store unplaced" id="db" data-kind="data store" transform="translate(592 48)" data-encrypted="yes" data-threats="I: backups readable"><rect class="shape store" x="-65" y="-22" width="130" height="44"/><path class="figure" d="M -65 -22 H 65 M -65 22 H 65"/><text class="label" x="0" y="4" text-anchor="middle">Orders DB</text></g><g class="vertex kind-data_store unplaced" id="audit" data-kind="data store" transform="translate(592 112)" data-encrypted="no" data-threats="T: log tampering; R: entries deleted"><rect class="shape store" x="-65" y="-22" width="130" height="44"/><path class="figure" d="M -65 -22 H 65 M -65 22 H 65"/><text class="label" x="0" y="4" text-anchor="middle">Audit log</text></g></g><g class="overlay"></g></svg>
+</style><defs><marker id="arrow-0" class="arrowhead kind-data_flow" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z"/></marker></defs><g class="containers"><g class="vertex kind-trust_boundary container dashed unplaced" id="dc" data-kind="trust boundary" transform="translate(498.5 60)" data-trust="partial"><rect class="shape" x="-302.5" y="-122" width="605" height="244" rx="6"/><text class="label" x="-294.5" y="-108" text-anchor="start">Data centre</text></g><g class="vertex kind-trust_boundary container dashed unplaced" id="core" data-kind="trust boundary" transform="translate(704 70)" data-trust="trusted"><rect class="shape" x="-81" y="-80" width="162" height="160" rx="6"/><text class="label" x="-73" y="-66" text-anchor="start">Database zone</text></g></g><g class="edges"><g class="edge kind-data_flow" id="f1" data-kind="data flow" data-from="user" data-to="web" data-encrypted="yes" data-authenticated="yes" data-protocol="HTTPS"><path d="M 70 66.06 L 203.09 69.97" stroke-width="1.5" marker-end="url(#arrow-0)"/><text class="label" x="141.05" y="63.4" text-anchor="middle">orders</text></g><g class="edge kind-data_flow" id="f2" data-kind="data flow" data-from="idp" data-to="web" data-encrypted="yes" data-authenticated="yes" data-protocol="OIDC"><path d="M 70 119.53 L 208.34 86.98" stroke-width="1.5" marker-end="url(#arrow-0)"/><text class="label" x="143.55" y="97.47" text-anchor="middle">ID token</text></g><g class="edge kind-data_flow" id="f3" data-kind="data flow" data-from="web" data-to="api" data-encrypted="no" data-authenticated="yes" data-protocol="HTTP" data-threats="I: plaintext inside the data centre"><path d="M 332 72 L 403 72" stroke-width="1.5" marker-end="url(#arrow-0)"/><text class="label" x="372" y="67.25" text-anchor="middle">REST</text></g><g class="edge kind-data_flow" id="f4" data-kind="data flow" data-from="api" data-to="db" data-encrypted="yes" data-authenticated="yes" data-protocol="TLS"><path d="M 530.9 65.91 L 630.05 55.65" stroke-width="1.5" marker-end="url(#arrow-0)"/><text class="label" x="584.95" y="55.57" text-anchor="middle">SQL</text></g><g class="edge kind-data_flow" id="f5" data-kind="data flow" data-from="api" data-to="audit" data-encrypted="no" data-authenticated="no" data-protocol="syslog" data-threats="T, R"><path d="M 529.09 81.84 L 630.13 99.26" stroke-width="1.5" marker-end="url(#arrow-0)"/><text class="label" x="584.05" y="86.57" text-anchor="middle">events</text></g></g><g class="vertices"><g class="vertex kind-external_entity unplaced" id="user" data-kind="external entity" transform="translate(0 64)" data-trust="untrusted"><rect class="shape" x="-70" y="-24" width="140" height="48"/><text class="label" x="0" y="4" text-anchor="middle">User</text></g><g class="vertex kind-external_entity unplaced" id="idp" data-kind="external entity" transform="translate(0 136)" data-trust="partial"><rect class="shape" x="-70" y="-24" width="140" height="48"/><text class="label" x="0" y="4" text-anchor="middle">Identity provider</text></g><g class="vertex kind-process unplaced" id="web" data-kind="process" transform="translate(272 72)" data-trust="partial" data-threats="S: session theft; D: request floods"><ellipse class="shape" cx="0" cy="0" rx="60" ry="32"/><text class="label" x="0" y="4" text-anchor="middle">Web app</text></g><g class="vertex kind-process unplaced" id="api" data-kind="process" transform="translate(472 72)" data-trust="partial"><ellipse class="shape" cx="0" cy="0" rx="60" ry="32"/><text class="label" x="0" y="4" text-anchor="middle">Orders API</text></g><g class="vertex kind-data_store unplaced" id="db" data-kind="data store" transform="translate(704 48)" data-encrypted="yes" data-threats="I: backups readable"><rect class="shape store" x="-65" y="-22" width="130" height="44"/><path class="figure" d="M -65 -22 H 65 M -65 22 H 65"/><text class="label" x="0" y="4" text-anchor="middle">Orders DB</text></g><g class="vertex kind-data_store unplaced" id="audit" data-kind="data store" transform="translate(704 112)" data-encrypted="no" data-threats="T: log tampering; R: entries deleted"><rect class="shape store" x="-65" y="-22" width="130" height="44"/><path class="figure" d="M -65 -22 H 65 M -65 22 H 65"/><text class="label" x="0" y="4" text-anchor="middle">Audit log</text></g></g><g class="overlay"></g></svg>
