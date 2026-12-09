@@ -19,6 +19,7 @@ type entry struct {
 	ports   int32   // the vertex's own ports before a SetPorts, in the log's port slab at the entry's ring index
 	min     Size    // a container's own size before a Resize
 	group   uint64  // the group the command was applied in, undone and redone as one; 0 for none
+	room    bool    // a Fold's or Unfold's change to the room a container made, from prev.Pos to cmd.Pos, not the fold itself
 }
 
 // logged is what an entry keeps of a command: what undo and redo read,
@@ -299,6 +300,10 @@ func (d *Document) undoOne(en entry) (st, mv bool) {
 	case HostChange:
 		d.undoHost(en)
 	case Fold, Unfold:
+		if en.room {
+			d.vertices[en.vertex].room = en.prev.Pos
+			break
+		}
 		d.setFolded(en.vertex, en.cmd.Op == Unfold)
 	}
 	return structural(en.cmd.Op), d.refits(en.cmd.Op)
@@ -384,6 +389,10 @@ func (d *Document) redoOne(en entry) (st, mv bool) {
 	case HostChange:
 		d.redoHost(en)
 	case Fold, Unfold:
+		if en.room {
+			d.vertices[en.vertex].room = en.cmd.Pos
+			break
+		}
 		d.setFolded(en.vertex, en.cmd.Op == Fold)
 	}
 	return structural(en.cmd.Op), d.refits(en.cmd.Op)

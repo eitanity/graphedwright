@@ -98,6 +98,7 @@ type vertex struct {
 	Live   bool        // false for a tombstone
 	Parent VertexIndex // the container it is in, or None
 	Folded bool        // a container drawn as one vertex, what it holds hidden
+	room   Point       // how far opening the container moved what lies past it, which folding it moves back; see Room
 	diedBy uint64
 }
 
@@ -523,5 +524,17 @@ func (d *Document) Place(v VertexIndex, p Point, placed bool) bool {
 		return false
 	}
 	d.vertices[v].Pos, d.vertices[v].Placed = p, placed
+	return true
+}
+
+// SetRoom sets the room a container made, outside the command log
+// (see VertexView.Room): for a loader restoring a document saved with a
+// container open. It reports whether the vertex was a live container
+// and the room in range.
+func (d *Document) SetRoom(v VertexIndex, room Point) bool {
+	if d.locked || !d.vertexLive(v) || !d.isContainer(v) || !point(room) {
+		return false
+	}
+	d.vertices[v].room = room
 	return true
 }

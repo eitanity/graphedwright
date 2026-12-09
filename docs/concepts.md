@@ -494,6 +494,19 @@ panel lists an outline. Nothing here allocates.
   to the same two drawn ends, the same way, are drawn as one, with their
   number. The edges themselves don't change: unfolding draws them as
   they were. A command on a hidden vertex is applied as any other.
+- **Room:** a folded container keeps its top left corner, so opened it
+  grows right and down. `Unfold` first brings what it holds to where
+  the container stands, should it have been placed without them (as a
+  layout places it). Then what lies past it along the flow, and what
+  lies past it across the flow, each move on together, keeping their
+  order, as far as the nearest of them it would come within `RoomGap`
+  (24) of must; and so on for each container holding it that grows, up
+  to eight levels. A container opened where it has room moves nothing
+  else. Each container keeps the room it made (`VertexView.Room`,
+  saved with the document), and `Fold` takes it back: what lies past
+  it moves back that far, or as far as it can without coming within
+  `RoomGap` of it. The moves are `Move` commands in the same undo step
+  as the `Fold` or `Unfold`.
 - **Search:** `Find(text, after)` is the next live vertex after `after`,
   round to the start, whose label or ID holds the text, its case
   folded; `FindCount(text)` counts them. Hidden vertices are found too.

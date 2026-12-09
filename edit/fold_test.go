@@ -181,3 +181,22 @@ func TestMergedSelected(t *testing.T) {
 		t.Errorf("selected %v", se)
 	}
 }
+
+// TestOpenMakesRoom: a fold opened by a double-click moves aside what it
+// would lie over, and one undo folds it and puts that back.
+func TestOpenMakesRoom(t *testing.T) {
+	d, e, g := grouped(t)
+	add(t, d, gw.Command{Op: gw.Fold, Vertex: g})
+	gp, gs := d.Vertex(g).Pos(), d.Vertex(g).Size()
+	beside := gw.Point{X: gp.X + gs.W/2 + 30 + d.Vertex(3).Size().W/2, Y: gp.Y}
+	add(t, d, gw.Command{Op: gw.Move, Vertex: 3, Pos: beside})
+	d.ClearUndo()
+	send(t, e, edit.Event{Kind: edit.DoubleClick, Point: gp})
+	if d.Vertex(g).Folded() || d.Vertex(3).Pos() == beside {
+		t.Fatalf("opened %v, the box beside it at %v", !d.Vertex(g).Folded(), d.Vertex(3).Pos())
+	}
+	send(t, e, key("z", edit.Ctrl))
+	if !d.Vertex(g).Folded() || d.Vertex(3).Pos() != beside || d.CanUndo() {
+		t.Errorf("one undo: folded %v, the box at %v, more to undo %v", d.Vertex(g).Folded(), d.Vertex(3).Pos(), d.CanUndo())
+	}
+}

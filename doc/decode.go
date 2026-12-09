@@ -340,6 +340,8 @@ type vertexFields struct {
 	hasPos    bool
 	placed    bool
 	folded    bool
+	room      gw.Point
+	hasRoom   bool
 	parent    string
 	hasParent bool
 	ports     []gw.Port
@@ -412,6 +414,9 @@ func (dec *decoder) applyVertex(f *vertexFields, attrs []gw.Attr) error {
 			return s.errorf(err.Error())
 		}
 	}
+	if f.hasRoom && !dec.d.SetRoom(v, f.room) {
+		return s.errorf("room_x and room_y are for a container, each within ±1e9")
+	}
 	if f.hasData {
 		dec.keep(f.data, v, gw.None)
 	}
@@ -445,6 +450,12 @@ func (dec *decoder) vertexKey(k string, f *vertexFields, attrs []gw.Attr) ([]gw.
 		f.placed, err = s.boolean()
 	case "folded":
 		f.folded, err = s.boolean()
+	case "room_x":
+		f.room.X, err = s.num()
+		f.hasRoom = true
+	case "room_y":
+		f.room.Y, err = s.num()
+		f.hasRoom = true
 	case "parent":
 		f.parent, err = s.str()
 		f.hasParent = true

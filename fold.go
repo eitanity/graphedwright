@@ -25,9 +25,21 @@ func (d *Document) fold(c Command) error {
 		}
 		return refusal("container " + d.vertexName(c.Vertex) + " is not folded")
 	}
+	// The fold, the moves that make or give back room (room.go) and
+	// the room kept are one step for undo.
+	d.Group()
+	defer d.EndGroup()
+	var ls [roomDepth]level
+	n := d.levels(c.Vertex, &ls)
 	d.seq++
 	d.record(entry{cmd: logOf(c), seq: d.seq, vertex: c.Vertex})
 	d.setFolded(c.Vertex, folding)
+	if folding {
+		d.takeRoom(c.Op, ls[:n])
+		return nil
+	}
+	d.bringMembers(c.Vertex, ls[0].was)
+	d.makeRoom(c.Op, ls[:n])
 	return nil
 }
 

@@ -141,6 +141,16 @@ func (v VertexView) Parent() VertexIndex {
 // vertex, what it holds hidden.
 func (v VertexView) Folded() bool { return v.x != nil && v.x.Folded }
 
+// Room is how far opening the container moved what lies past it, along
+// x and along y, which folding it moves back: zero for one that moved
+// nothing, and for any other vertex.
+func (v VertexView) Room() Point {
+	if v.x == nil {
+		return Point{}
+	}
+	return v.x.room
+}
+
 // EdgeView reads one edge of a document, by index. It reads the
 // document as it is at each call.
 type EdgeView struct {
