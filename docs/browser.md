@@ -281,6 +281,15 @@ func main() {
   it was.
   When the document shown has filled, `g, err := h.Document().Grow(caps)`
   and `h.Load(g)` go on in a larger one, keeping what the user can undo.
+- **Keeping the user's place:** a host that builds its document again,
+  after an undo of its own for one, loads it with `h.Reload(d)`, which
+  is `Load` keeping the view last drawn where `Load` fits the drawing,
+  and then gives back what was selected with `h.Select(vertices,
+  edges)`. `Select` leaves the view where it is, where `Reveal` pans to
+  its vertex, and is reported to `Selected` as a click is. An element
+  not live, or hidden in a folded container, is refused, reported to
+  `Refused`, and the selection is left as it was. The editor's own is
+  `Editor.Select`.
 - **The host** implements `dom.Host`: `Changed`, `Selected`,
   `Refused`, `EditingLabel`, `Context` and `Opened`, which hears an
   element of a `NoText` kind double-clicked or typed at. It embeds `dom.NoHost` to

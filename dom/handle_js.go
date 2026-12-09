@@ -154,16 +154,17 @@ type Handle struct {
 	selE      []gw.EdgeIndex
 	opts      svg.Options
 	buf       bytes.Buffer
-	text      pageText // puts buf into the page with no Go string
-	id, sel   []byte   // an element's id with the prefix, and its selector, made in place
-	patch     bool     // patch the DOM by element, else re-render the whole drawing
-	context   bool     // the host takes context requests
-	lastSel   int      // the selection's size at the last report, to notice a change
-	ptr       pointers // the pointer that drives the editor
-	hovering  bool     // the element hears hovers: no pointer is down in it
-	inHost    bool     // a Host method is running
-	wasLocked bool     // the document was locked before it
-	redraw    bool     // a Host method annotated: redraw once the change is reported
+	text      pageText    // puts buf into the page with no Go string
+	id, sel   []byte      // an element's id with the prefix, and its selector, made in place
+	patch     bool        // patch the DOM by element, else re-render the whole drawing
+	context   bool        // the host takes context requests
+	lastSel   int         // the selection's size at the last report, to notice a change
+	shown     gw.Viewport // the view last drawn, which Reload keeps
+	ptr       pointers    // the pointer that drives the editor
+	hovering  bool        // the element hears hovers: no pointer is down in it
+	inHost    bool        // a Host method is running
+	wasLocked bool        // the document was locked before it
+	redraw    bool        // a Host method annotated: redraw once the change is reported
 	destroyed bool
 	// hostEvents: the host gives the handle its events (Options.HostEvents).
 	hostEvents bool
@@ -268,7 +269,11 @@ func (h *Handle) Redo() bool {
 // document after another in the same room, reading each into the
 // handle's own Document, or into a second one of its capacities that it
 // swaps with it.
-func (h *Handle) Load(d *gw.Document) error {
+func (h *Handle) Load(d *gw.Document) error { return h.load(d, false) }
+
+// load is Load, keeping the view last drawn when keep is set (Reload)
+// and fitting the view to the document otherwise.
+func (h *Handle) load(d *gw.Document, keep bool) error {
 	if err := h.refuse(); err != nil {
 		return err
 	}
@@ -303,7 +308,11 @@ func (h *Handle) Load(d *gw.Document) error {
 	// A document laid out as it was read, or read with labels placed
 	// otherwise, takes the places this layout finds.
 	svg.PlaceLabels(d)
-	h.fitView()
+	if keep {
+		d.SetView(h.shown)
+	} else {
+		h.fitView()
+	}
 	h.renderAll()
 	return nil
 }

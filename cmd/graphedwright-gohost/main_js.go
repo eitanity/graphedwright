@@ -385,6 +385,7 @@ func lifecycle(el js.Value, h *dom.Handle, t *host, r *report) {
 	errMode := h.SetMode(edit.View)
 	errLoad := h.Load(d2)
 	r.check("Load keeps the mode", errMode == nil && errLoad == nil && h.Editor().Mode() == edit.View && h.Document() == d2, errText(errLoad))
+	selects(el, h, t, r)
 
 	// Destroy empties the element, and later calls are refused.
 	errDestroy := h.Destroy()

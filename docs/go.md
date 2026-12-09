@@ -346,6 +346,9 @@ ch, err = e.Handle(edit.Event{Kind: edit.Key, Key: "Delete"})
   `Overlay(&opts)` fills the renderer's options to draw the selection,
   the feedback, and the cut texts of the vertex under the pointer
   (`Expanded()`); `SetExpand(false)` turns that last off.
+  `Select(vertices, edges)` sets the selection for a host, leaving the
+  view where it is, and refuses an element not live or hidden in a
+  folded container, leaving the selection as it was.
 - **Large drawings:** `Reveal(v)` unfolds what holds a vertex, as one
   step for undo, selects it and centres it; `Focus(depth, way)` focuses
   on the selection's neighbourhood, `Unfocus()` ends it, `InFocus(v)`

@@ -524,6 +524,7 @@ func (h *Handle) inputBlur() any {
 
 // renderAll replaces the whole drawing.
 func (h *Handle) renderAll() {
+	h.shown = h.d.View()
 	h.ed.Overlay(&h.opts)
 	h.opts.VertexNotes, h.opts.EdgeNotes = h.notesV, h.notesE
 	h.buf.Reset()
@@ -539,6 +540,7 @@ func (h *Handle) renderAll() {
 // as children of the SVG root: an annotation's class is the host's and
 // may be a group's name, and an element carrying it would come first.
 func (h *Handle) renderOverlay() {
+	h.shown = h.d.View()
 	h.ed.Overlay(&h.opts)
 	h.buf.Reset()
 	if err := h.r.RenderOverlay(h.d, h.opts, &h.buf); err != nil {

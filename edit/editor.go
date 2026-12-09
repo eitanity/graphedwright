@@ -183,10 +183,11 @@ type Editor struct {
 	focusHide bool // what is out of the focus is not drawn
 }
 
-// errNotLive refuses a reveal of a vertex that is not in the document.
-var errNotLive = errors.New("edit: the vertex is not in the document")
+// errNotLive refuses a reveal or a selection of an element that is not
+// in the document.
+var errNotLive = errors.New("edit: the element is not in the document")
 
-// errBusy refuses a reveal while a gesture is under way.
+// errBusy refuses a reveal or a selection while a gesture is under way.
 var errBusy = errors.New("edit: a gesture is under way")
 
 // idle reports whether no gesture is under way, in either mode, held or
