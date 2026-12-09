@@ -290,6 +290,16 @@ func main() {
   not live, or hidden in a folded container, is refused, reported to
   `Refused`, and the selection is left as it was. The editor's own is
   `Editor.Select`.
+- **Offering a name to type over:** `h.EditLabel(v)` selects vertex `v`
+  alone and opens the label input over it, holding its label selected,
+  as Enter on it does, so a host that names a vertex itself, one added
+  on a drop for one, lets the user type the real name at once. It is
+  reported to `Selected` and `EditingLabel`; the text typed is one
+  `Relabel` (or `SetAttr` for a kind with an `EditAttr`), one undo
+  step. A vertex not live, hidden in a fold or of a `NoText` kind, and
+  a call in view mode, held or during a gesture, are refused, reported
+  to `Refused`, and nothing opens. The editor's own is
+  `Editor.EditLabel`.
 - **The host** implements `dom.Host`: `Changed`, `Selected`,
   `Refused`, `EditingLabel`, `Context` and `Opened`, which hears an
   element of a `NoText` kind double-clicked or typed at. It embeds `dom.NoHost` to
