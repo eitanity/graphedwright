@@ -104,3 +104,13 @@ origin, or whose width or height is negative or above it. A
   attribute its label input edits ([Schemas](schemas.md)).
 - **Number bounds:** an `AttrSpec`'s `Bounded`, `Min` and `Max`.
 - **`Document.Lock` and `Discard`.**
+
+## From v0.3 to v0.4
+
+v0.4 holds every ID, label, port name and attribute in two pools shared
+by the whole document, sized by `Caps.Attrs` and `Caps.TextBytes`. Left
+zero, as `DefaultCaps()` leaves them, they follow the vertices and
+edges: 4 attributes and 64 bytes of text for each. A host that sets
+them sizes them itself, and reads their use with `AttrsUsed` and
+`TextUsed` to grow a document before an edit is refused
+([Capacities](concepts.md#capacities)).

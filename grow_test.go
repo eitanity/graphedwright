@@ -170,7 +170,7 @@ func TestGrowRefusals(t *testing.T) {
 		t.Fatalf("a refused grow changed the document:\n%s", s)
 	}
 	g, err := d.Grow(gw.Caps{})
-	if err != nil || g.Caps() != gw.DefaultCaps() {
+	if err != nil || g.Caps() != filledDefaults() {
 		t.Fatalf("zero caps: %v", err)
 	}
 }

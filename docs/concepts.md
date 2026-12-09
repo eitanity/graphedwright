@@ -44,11 +44,20 @@ across, and bend points. Zero takes the default:
 | `UndoLayouts` | 8 |
 | `BendsPerEdge` | 16, shared among the edges |
 
+`gw.DefaultCaps()` are these, with `Attrs` and `TextBytes` left zero:
+a host that starts from them and lowers `Vertices` and `Edges` gets
+pools in proportion to what it set.
+
 Everything the document will ever hold is allocated when it is made, so
 editing never allocates and never grows. A command that would pass a
 capacity is refused, with an error that names the capacity; a host
 whose document has filled makes a larger one with `Grow`, which keeps
-what can be undone.
+what can be undone. To grow before a command is refused, a host reads
+what is in use beside `Caps()`: `LiveVertices`, `LiveEdges`,
+`VertexSlots` and `EdgeSlots`, and of the shared pools `AttrsUsed` and
+`TextUsed`, none of which allocates. `TextUsed` counts text no longer
+named until the pool reclaims it, which it does when it fills, so it
+is the most the named text takes, never less.
 
 The attributes come from one pool for the whole document, so one
 element can carry many while most carry few. A deleted element keeps

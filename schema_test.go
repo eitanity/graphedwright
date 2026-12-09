@@ -139,7 +139,7 @@ func TestSchemaRefusals(t *testing.T) {
 // and never reused, even after a delete.
 func TestDefaults(t *testing.T) {
 	d := newDoc(t, gw.Caps{})
-	if d.Caps() != gw.DefaultCaps() {
+	if d.Caps() != filledDefaults() {
 		t.Errorf("caps %+v", d.Caps())
 	}
 	a := addVertex(t, d, kNode, "")

@@ -92,6 +92,9 @@ d.Redo()
   edge's lane among those between the same two vertices, and
   **`EndSlot(e, target)`** and **`EndOffset(e, target)`** where an end is
   spread along its vertex's side among the others drawn to it.
+- **`Caps()`, `AttrsUsed()` and `TextUsed()`** are the capacities and
+  the use of the shared pools, for a host that grows a document
+  (`Grow`) before an edit is refused ([Capacities](concepts.md#capacities)).
 - **`Unreachable(dst)`** lists the vertices no root kind reaches, for a
   schema with `Connected`.
 - **`Depth(v)` and `Within(v, c)`** answer questions about containers,

@@ -103,7 +103,7 @@ func TestAttrPoolDefault(t *testing.T) {
 			t.Errorf("%+v: %d attributes, want %d", c.caps, got, c.want)
 		}
 	}
-	if got := gw.DefaultCaps().Attrs; got != 4*(4096+16384) {
+	if got := newDoc(t, gw.DefaultCaps()).Caps().Attrs; got != 4*(4096+16384) {
 		t.Errorf("default capacities: %d attributes", got)
 	}
 	if _, err := makeDoc(testSchema(), gw.Caps{Attrs: 1}); err == nil {

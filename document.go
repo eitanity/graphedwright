@@ -140,8 +140,12 @@ type Caps struct {
 }
 
 // DefaultCaps are the capacities a document has when the host gives none.
+// The shared pools, Attrs and TextBytes, are left zero: New sizes them
+// from the vertices and edges it is given, so a host that starts from
+// these and lowers them gets pools in proportion (81,920 attributes and
+// 1,310,720 bytes of text at these).
 func DefaultCaps() Caps {
-	return Caps{Vertices: 4096, Edges: 16384, PortsPerVertex: 8, AttrsPerElement: 16, Attrs: 81920, LabelBytes: 256, TextBytes: 1310720, UndoDepth: 256, UndoLayouts: 8, BendsPerEdge: 16}
+	return Caps{Vertices: 4096, Edges: 16384, PortsPerVertex: 8, AttrsPerElement: 16, LabelBytes: 256, UndoDepth: 256, UndoLayouts: 8, BendsPerEdge: 16}
 }
 
 // Document is a directed graph with typed vertices and edges, a schema
@@ -286,6 +290,20 @@ func New(kinds *Kinds, caps Caps) (*Document, error) {
 
 // Caps are the document's capacities.
 func (d *Document) Caps() Caps { return d.caps }
+
+// TextUsed is the bytes of the text pool in use, of Caps().TextBytes:
+// every ID, label, port name and attribute set, each at least 4 bytes,
+// and text no longer named until the pool next reclaims it, which it
+// does when a command's text does not fit. A command needing more than
+// what is left reclaims first, so the use read is the most the text
+// still named takes; Grow copies it as it is.
+func (d *Document) TextUsed() int { return d.textN }
+
+// AttrsUsed is the attributes of the shared pool in use, of
+// Caps().Attrs: every live element's, and a deleted one's until Compact,
+// so that undo can bring them back. A command that would add more than
+// what is left is refused.
+func (d *Document) AttrsUsed() int { return d.attrUsed }
 
 // Kinds is the compiled schema the document was made with, which other
 // documents may share.
