@@ -170,6 +170,8 @@ commands.
 | `EditAttr` | an attribute of the kind that the label input edits in place of the label, for a kind whose `LabelFormat` draws it: a double-click, Enter or typing then edits that value, and the text done sets it as a `SetAttr`. Empty edits the label |
 | `NoText` | the kind is not edited in place, for one whose `LabelFormat` draws neither the label nor an attribute the input could edit: a double-click, or a key typed with a vertex selected, selects it alone and opens it for the host's own editor (`edit.Editor.Opened`, `dom.Host.Opened`, the object's `"open"` callback), with no input and no command |
 | `NoPalette` | a kind only the host makes, such as a template's instance it adds from its model: its vertices are drawn, laid out, edited and stored as any other's, but the palette has no item for it, and a palette press on it is refused (`edit.ErrNotInPalette`). The host makes one by command, or by `Place` from a palette of its own |
+| `Title` | the kind's name in people's words: the palette item's text and accessible name. Empty shows `Name`. A document still stores `Name`, so a title can change without changing what saved documents hold |
+| `Hint` | the palette item's tooltip, such as the kind's meaning in a line. Empty keeps the binding's own, which says what a press does |
 | `Note` | the kind's vertices are notes, which explain others ([Concepts](concepts.md#notes)): any container holds one, whatever its `Contains` lists, and an edge joining one is an anchor. A note kind is not a container |
 
 ### `ShapeDef`
@@ -318,6 +320,7 @@ shape's are, naming the icon.
 | `EditAttr` | the attribute the label input edits, as a vertex kind's does |
 | `NoText` | the kind is not edited in place, as a vertex kind's |
 | `NoPalette` | a kind only the host makes, as a vertex kind's: no palette item chooses it, and an edge drawn with no kind chosen takes the first kind that joins its ends and is not one of these, or none |
+| `Title`, `Hint` | as a vertex kind's. Edge kinds of the same `Title` share one palette item, the first's: chosen, it draws each edge as the first of them the schema allows between its ends, so one "Sequence flow" can stand for kinds that differ by what they join. A host that picks the kind by rules of its own turns the edge into another in `Changed`, in the same undo step |
 
 ### `AttrSpec`
 

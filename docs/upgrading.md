@@ -114,3 +114,14 @@ edges: 4 attributes and 64 bytes of text for each. A host that sets
 them sizes them itself, and reads their use with `AttrsUsed` and
 `TextUsed` to grow a document before an edit is refused
 ([Capacities](concepts.md#capacities)).
+
+## Since v0.4
+
+The palette's items draw their kind's glyph, an `svg` in each button,
+and the palette now follows the drawing in the page, shown above it by
+the stylesheet. A page that finds the drawing as the host's first `svg`
+still does; one that queries the drawing's shapes across the whole
+host, rather than within `.graphedwright-drawing`, also finds a
+glyph's. A page with a stylesheet of its own gives
+`.graphedwright-palette` its `order: -1`, or the palette shows below
+the drawing ([Browser](browser.md)).

@@ -166,7 +166,7 @@ def check(out, native, example):
         raise SystemExit(f"icon refusal: {c['bad']}")
 
     ho = out["hostOnly"]
-    if ho["registered"].get("ok") is not True or ho["load"].get("ok") is not True or ho["items"] != ["step", "next"] or ho["itemsOff"] != ["step", "copy", "joins", "next"] or ho["chosen"] != "true" or ho["drawn"] != 2 or ho["written"] != ["step", "copy", "joins"]:
+    if ho["registered"].get("ok") is not True or ho["load"].get("ok") is not True or ho["items"] != ["Step", "next"] or ho["titled"] != ["Step", "one step of the work", True] or ho["itemsOff"] != ["step", "copy", "joins", "next"] or ho["chosen"] != "true" or ho["drawn"] != 2 or ho["written"] != ["step", "copy", "joins"]:
         raise SystemExit(f"kinds only the host makes: {ho}")
 
     a = out["actual"]

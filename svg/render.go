@@ -317,34 +317,41 @@ func (r *Renderer) defs(d *gw.Document, prefix string) {
 	for i := range kinds.EdgeKinds() {
 		k := kinds.Edge(gw.KindIndex(i)) //nolint:gosec // bounded by the kinds
 		r.tailMarker(i, k, prefix)
-		if !k.Arrow() {
-			continue
-		}
-		o.Str(`<marker id="`)
-		o.Name(prefix)
-		o.Str(`arrow-`)
-		o.Int(i)
-		o.Str(`" class="arrowhead `)
-		r.kindClass(k.Name())
-		switch k.Head() {
-		case gw.FilledHead:
-			o.Str(`" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z"/></marker>`)
-		case gw.OpenHead:
-			// The edge runs to the tip, so the tip is the reference.
-			o.Str(` open" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10"/></marker>`)
-		case gw.HollowHead:
-			o.Str(` hollow" viewBox="-1 -1 12 12" refX="1" refY="5" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z"/></marker>`)
-		case gw.TypedHead:
-			o.Str(` hollow typed" viewBox="-1 -1 12 12" refX="1" refY="5" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z"/><circle cx="3" cy="3.5" r="1.1"/><circle cx="3" cy="6.5" r="1.1"/></marker>`)
-		case gw.BarHead:
-			// The bar crosses the stroke just before the base.
-			o.Str(` hollow bar" viewBox="-4 -1 15 12" refX="1" refY="5" markerWidth="15" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z"/><path d="M -3 0 L -3 10"/></marker>`)
-		}
+		r.arrowMarker(i, k, prefix)
 	}
 	if kinds.Icons() > 0 {
 		r.iconSymbols(kinds, prefix)
 	}
 	o.Str(`</defs>`)
+}
+
+// arrowMarker writes the marker of edge kind i's arrowhead, if it has
+// one.
+func (r *Renderer) arrowMarker(i int, k gw.EdgeKindView, prefix string) {
+	if !k.Arrow() {
+		return
+	}
+	o := r.o
+	o.Str(`<marker id="`)
+	o.Name(prefix)
+	o.Str(`arrow-`)
+	o.Int(i)
+	o.Str(`" class="arrowhead `)
+	r.kindClass(k.Name())
+	switch k.Head() {
+	case gw.FilledHead:
+		o.Str(`" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z"/></marker>`)
+	case gw.OpenHead:
+		// The edge runs to the tip, so the tip is the reference.
+		o.Str(` open" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10"/></marker>`)
+	case gw.HollowHead:
+		o.Str(` hollow" viewBox="-1 -1 12 12" refX="1" refY="5" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z"/></marker>`)
+	case gw.TypedHead:
+		o.Str(` hollow typed" viewBox="-1 -1 12 12" refX="1" refY="5" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z"/><circle cx="3" cy="3.5" r="1.1"/><circle cx="3" cy="6.5" r="1.1"/></marker>`)
+	case gw.BarHead:
+		// The bar crosses the stroke just before the base.
+		o.Str(` hollow bar" viewBox="-4 -1 15 12" refX="1" refY="5" markerWidth="15" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z"/><path d="M -3 0 L -3 10"/></marker>`)
+	}
 }
 
 // tailMarker writes the marker of edge kind i's tail, if it has one. It

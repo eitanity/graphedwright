@@ -203,7 +203,7 @@ async function main() {
   const drawnP = graphedwright.svg(hq).ok || "";
   provided.bullseye = drawnP.includes('<g class="shape shape-bullseye"><path class="line" d="M ') && drawnP.includes('<path class="mark"');
   provided.flag = drawnP.includes('<g class="shape shape-flag"><path class="line" d="M ');
-  provided.dom = clash.querySelectorAll("svg g.shape-bullseye path, svg g.shape-flag path").length;
+  provided.dom = clash.querySelectorAll(".graphedwright-drawing svg g.shape-bullseye path, .graphedwright-drawing svg g.shape-flag path").length;
   graphedwright.destroy(hq);
   out.provided = provided;
   // Icons from JavaScript: the schema object declares one under icons, a
@@ -410,7 +410,7 @@ async function main() {
   // and a document holding the left-out kinds reads, draws and writes.
   const hostOnly = {};
   hostOnly.registered = graphedwright.registerSchema("host-only", {
-    vertexKinds: [{ name: "step", shape: "rect", w: 80, h: 40 }, { name: "copy", shape: "round", w: 80, h: 40, noPalette: true }],
+    vertexKinds: [{ name: "step", title: "Step", hint: "one step of the work", shape: "rect", w: 80, h: 40 }, { name: "copy", shape: "round", w: 80, h: 40, noPalette: true }],
     edgeKinds: [{ name: "joins", arrow: true, noPalette: true }, { name: "next", arrow: true }],
   });
   const hoEl = document.createElement("div");
@@ -420,6 +420,9 @@ async function main() {
   const hoDoc = { schema: "host-only", vertices: [{ id: "a", kind: "step", label: "a", x: 100, y: 100, placed: true }, { id: "c", kind: "copy", label: "c", x: 300, y: 100, placed: true }], edges: [{ id: "j", kind: "joins", from: "a", to: "c" }] };
   hostOnly.load = graphedwright.load(hh2, hoDoc);
   hostOnly.items = Array.from(hoEl.querySelectorAll(".graphedwright-palette .graphedwright-item")).map((b) => b.textContent);
+  // A kind's title is its item's text and name, its hint the tooltip.
+  const stepItem = hoEl.querySelector(".graphedwright-palette .graphedwright-vertex");
+  hostOnly.titled = [stepItem.getAttribute("aria-label"), stepItem.title, stepItem.querySelector("svg.graphedwright-glyph rect.shape") !== null];
   const next = hoEl.querySelector(".graphedwright-palette .graphedwright-edge");
   next.dispatchEvent(new PointerEvent("pointerdown", { pointerId: 60, bubbles: true }));
   window.dispatchEvent(new PointerEvent("pointerup", { pointerId: 60, bubbles: true }));

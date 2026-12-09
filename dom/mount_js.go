@@ -19,15 +19,18 @@ func (h *Handle) mount() {
 	h.el.Set("tabIndex", 0)
 	h.el.Get("classList").Call("add", "graphedwright-host")
 	h.el.Set("innerHTML", "")
-	h.palette = doc.Call("createElement", "div")
-	h.palette.Set("className", "graphedwright-palette")
-	if !h.noPalette {
-		// Without one, the bar is never put in the page, and never filled.
-		h.el.Call("appendChild", h.palette)
-	}
 	h.drawEl = doc.Call("createElement", "div")
 	h.drawEl.Set("className", "graphedwright-drawing")
 	h.el.Call("appendChild", h.drawEl)
+	h.palette = doc.Call("createElement", "div")
+	h.palette.Set("className", "graphedwright-palette")
+	if !h.noPalette {
+		// Without one, the bar is never put in the page, and never
+		// filled. It follows the drawing, so that the host's first svg
+		// is the drawing's and not a glyph's; the stylesheet shows it
+		// above.
+		h.el.Call("appendChild", h.palette)
+	}
 	h.zoomBar(doc)
 	h.input = doc.Call("createElement", "textarea")
 	h.input.Set("className", "graphedwright-label")
@@ -76,8 +79,8 @@ func (h *Handle) syncPalette() {
 }
 
 // samePalette reports whether two schemas' kinds have the same names in
-// the same order, and the same left out of the palette, all the palette
-// shows of them.
+// the same order, the same left out of the palette, and the same titles,
+// hints and look, all the palette shows of them.
 func samePalette(a, b *gw.Kinds) bool {
 	if a == b {
 		return true
@@ -88,14 +91,14 @@ func samePalette(a, b *gw.Kinds) bool {
 	// bound: the vertex kinds
 	for i := range a.VertexKinds() {
 		x, y := a.Vertex(gw.KindIndex(i)), b.Vertex(gw.KindIndex(i)) //nolint:gosec // bounded by the kinds
-		if x.Name() != y.Name() || x.NoPalette() != y.NoPalette() {
+		if x.Name() != y.Name() || x.NoPalette() != y.NoPalette() || x.Title() != y.Title() || x.Hint() != y.Hint() || x.Shape() != y.Shape() || x.Size() != y.Size() || x.Dashed() != y.Dashed() || x.Container() != y.Container() {
 			return false
 		}
 	}
 	// bound: the edge kinds
 	for i := range a.EdgeKinds() {
 		x, y := a.Edge(gw.KindIndex(i)), b.Edge(gw.KindIndex(i)) //nolint:gosec // bounded by the kinds
-		if x.Name() != y.Name() || x.NoPalette() != y.NoPalette() {
+		if x.Name() != y.Name() || x.NoPalette() != y.NoPalette() || x.Title() != y.Title() || x.Hint() != y.Hint() || x.Dashed() != y.Dashed() || x.Arrow() != y.Arrow() || x.Head() != y.Head() || x.Tail() != y.Tail() {
 			return false
 		}
 	}
@@ -104,7 +107,8 @@ func samePalette(a, b *gw.Kinds) bool {
 
 // buildPalette makes a button per vertex kind, which a press starts
 // placing, and per edge kind, which a press chooses for the edges drawn
-// from then on, or unchooses. A button carries its kind as data-kind,
+// from then on, or unchooses; edge kinds sharing an item (SharesItem)
+// have one button, the first's. A button carries its kind as data-kind,
 // and an edge kind's data-edge, for the element's one listener.
 func (h *Handle) buildPalette() {
 	h.palBuilt, h.palMode, h.palKinds = true, h.ed.Mode(), h.d.Kinds()
@@ -120,30 +124,57 @@ func (h *Handle) buildPalette() {
 	// bound: the vertex kinds
 	for i := range kinds.VertexKinds() {
 		if k := kinds.Vertex(gw.KindIndex(i)); !k.NoPalette() { //nolint:gosec // bounded by the kinds
-			h.paletteButton(doc, k.Name(), "vertex", i, false)
+			h.paletteButton(doc, k.Title(), k.Hint(), "vertex", i, false)
 		}
 	}
 	// bound: the edge kinds
 	for i := range kinds.EdgeKinds() {
 		b := js.Null()
-		if k := kinds.Edge(gw.KindIndex(i)); !k.NoPalette() { //nolint:gosec // bounded by the kinds
-			b = h.paletteButton(doc, k.Name(), "edge", i, true)
+		if k := kinds.Edge(gw.KindIndex(i)); !k.NoPalette() && !sharedBefore(kinds, i) { //nolint:gosec // bounded by the kinds
+			b = h.paletteButton(doc, k.Title(), k.Hint(), "edge", i, true)
 		}
 		h.edgeItems = append(h.edgeItems, b)
 	}
 }
 
-func (h *Handle) paletteButton(doc js.Value, name, class string, kind int, isEdge bool) js.Value {
+// sharedBefore reports whether edge kind i shares the palette item of a
+// kind before it, whose button is the item.
+func sharedBefore(kinds *gw.Kinds, i int) bool {
+	k := kinds.Edge(gw.KindIndex(i)) //nolint:gosec // bounded by the kinds
+	// bound: the edge kinds before i
+	for j := range i {
+		if k.SharesItem(kinds.Edge(gw.KindIndex(j))) { //nolint:gosec // bounded by the kinds
+			return true
+		}
+	}
+	return false
+}
+
+// paletteButton makes a kind's button: its glyph (svg.Renderer.Glyph)
+// and its title, which names it; its tooltip the kind's hint, or what a
+// press does.
+func (h *Handle) paletteButton(doc js.Value, title, hint, class string, kind int, isEdge bool) js.Value {
 	b := doc.Call("createElement", "button")
 	b.Set("type", "button")
 	b.Set("className", "graphedwright-item graphedwright-"+class)
-	b.Set("textContent", name)
-	b.Set("title", "drag onto the drawing")
+	h.buf.Reset()
+	if h.r.Glyph(h.d.Kinds(), gw.KindIndex(kind), isEdge, h.opts.IDPrefix+"glyph-", &h.buf) == nil { //nolint:gosec // bounded by the kinds
+		b.Set("innerHTML", h.text.of(h.buf.Bytes()))
+	}
+	label := doc.Call("createElement", "span")
+	label.Set("textContent", title)
+	b.Call("appendChild", label)
+	b.Call("setAttribute", "aria-label", title)
 	b.Call("setAttribute", "data-kind", strconv.Itoa(kind))
+	tip := "drag onto the drawing"
 	if isEdge {
-		b.Set("title", "draw new edges as "+name+"; press again to let the shapes choose")
+		tip = "draw new edges as " + title + "; press again to let the shapes choose"
 		b.Call("setAttribute", "data-edge", "")
 	}
+	if hint != "" {
+		tip = hint
+	}
+	b.Set("title", tip)
 	h.palette.Call("appendChild", b)
 	return b
 }

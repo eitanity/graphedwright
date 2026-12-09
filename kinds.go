@@ -367,6 +367,23 @@ func (v VertexKindView) NoText() bool { return v.k != nil && v.k.NoText }
 // the palette has no item for it (see VertexKind).
 func (v VertexKindView) NoPalette() bool { return v.k != nil && v.k.NoPalette }
 
+// Title is the kind's name in people's words, the palette item's text
+// and accessible name: the schema's Title, or Name when it gives none.
+func (v VertexKindView) Title() string {
+	if v.k == nil || v.k.Title == "" {
+		return v.Name()
+	}
+	return v.k.Title
+}
+
+// Hint is the palette item's tooltip the schema gives, or "".
+func (v VertexKindView) Hint() string {
+	if v.k == nil {
+		return ""
+	}
+	return v.k.Hint
+}
+
 // Annotated reports whether the kind's vertices keep a line under the
 // label for an annotation, above their compartments (see VertexKind).
 func (v VertexKindView) Annotated() bool { return v.k != nil && v.k.Annotated }
@@ -505,6 +522,34 @@ func (e EdgeKindView) NoText() bool { return e.k != nil && e.k.NoText }
 // palette item chooses it, and an edge drawn with no kind chosen never
 // takes it (see EdgeKind).
 func (e EdgeKindView) NoPalette() bool { return e.k != nil && e.k.NoPalette }
+
+// Title is the kind's name in people's words, the palette item's text
+// and accessible name: the schema's Title, or Name when it gives none.
+// Edge kinds of the same Title the schema gives share one item.
+func (e EdgeKindView) Title() string {
+	if e.k == nil || e.k.Title == "" {
+		return e.Name()
+	}
+	return e.k.Title
+}
+
+// Hint is the palette item's tooltip the schema gives, or "".
+func (e EdgeKindView) Hint() string {
+	if e.k == nil {
+		return ""
+	}
+	return e.k.Hint
+}
+
+// SharesItem reports whether edge kind o shares this kind's palette
+// item: both offered in the palette, with the same Title the schema
+// gives. A kind shares its own.
+func (e EdgeKindView) SharesItem(o EdgeKindView) bool {
+	if e.k == nil || o.k == nil || e.k.NoPalette || o.k.NoPalette {
+		return false
+	}
+	return e.k == o.k || e.k.Title != "" && e.k.Title == o.k.Title
+}
 
 // EditAttr is the attribute the text input edits in place of the label.
 func (e EdgeKindView) EditAttr() string {

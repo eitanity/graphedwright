@@ -253,6 +253,8 @@ func (e *Editor) endConnect(p gw.Point, shift bool) error {
 		if kind == gw.None {
 			return ErrNoEdgeKind
 		}
+	} else {
+		kind = e.itemKindFor(kind, from, hit.Vertex)
 	}
 	return e.apply(gw.Command{Op: gw.AddEdge, Kind: kind, From: from, To: hit.Vertex, FromPort: port, ToPort: toPort})
 }
@@ -263,7 +265,25 @@ func (e *Editor) joins(from, to gw.VertexIndex) bool {
 	if e.connKind == gw.None {
 		return e.edgeKindFor(from, to) != gw.None
 	}
-	return e.d.Kinds().Edge(e.connKind).Allows(e.d.Vertex(from).Kind(), e.d.Vertex(to).Kind())
+	k := e.itemKindFor(e.connKind, from, to)
+	return e.d.Kinds().Edge(k).Allows(e.d.Vertex(from).Kind(), e.d.Vertex(to).Kind())
+}
+
+// itemKindFor is the edge kind an edge of chosen kind k takes between
+// two vertices: of the kinds sharing k's palette item (SharesItem), the
+// first the schema allows between their kinds, or k itself when none
+// does or it shares its item with none.
+func (e *Editor) itemKindFor(k gw.KindIndex, from, to gw.VertexIndex) gw.KindIndex {
+	kinds := e.d.Kinds()
+	chosen := kinds.Edge(k)
+	fk, tk := e.d.Vertex(from).Kind(), e.d.Vertex(to).Kind()
+	// bound: the edge kinds
+	for i := range kinds.EdgeKinds() {
+		if o := kinds.Edge(gw.KindIndex(i)); chosen.SharesItem(o) && o.Allows(fk, tk) { //nolint:gosec // bounded by the kinds
+			return gw.KindIndex(i) //nolint:gosec // bounded by the kinds
+		}
+	}
+	return k
 }
 
 // edgeKindFor is the first edge kind the schema allows between two

@@ -389,7 +389,9 @@ is the host the smoke test uses to check the rules above.
 
 ## Using the editor
 
-In edit mode the drawing shows a palette of the schema's kinds above it.
+In edit mode the drawing shows a palette of the schema's kinds above it,
+each item a small drawing of its kind's shape, or of its line, dash and
+heads, beside its title ([Schemas](schemas.md)).
 
 | To | Do this |
 |---|---|
@@ -493,7 +495,15 @@ restyle it with CSS or script it.
   `.graphedwright-palette` with `.graphedwright-item` buttons
   (`.graphedwright-vertex` and `.graphedwright-edge`, the chosen one
   `.graphedwright-chosen`), which carry their kind as `data-kind`, and
-  `data-edge` for an edge kind, `.graphedwright-drawing`, the
+  `data-edge` for an edge kind, and are named by the kind's title
+  (`aria-label`). Each holds an `svg.graphedwright-glyph`, hidden from
+  assistive technology, whose group is a `g.vertex-glyph` or
+  `g.edge-glyph` with the kind's class, before a `span` of the title.
+  The palette follows `.graphedwright-drawing` in the page, shown above
+  it by the stylesheet (`order: -1`), so the host's first `svg` is the
+  drawing's; a glyph's shapes and markers carry the drawing's own
+  classes, so query the drawing's within `.graphedwright-drawing`.
+  Then `.graphedwright-drawing`, the
   `.graphedwright-zoom` buttons, each naming what it does as
   `data-zoom` (`in`, `out` or `fit`), and the
   `.graphedwright-label` textarea, which keeps a label's lines. The host element carries `data-held`
