@@ -308,7 +308,13 @@ ch, err = e.Handle(edit.Event{Kind: edit.Key, Key: "Delete"})
   to choose), `TextDone`, `TextCancel`, `Blur`, `Resize` and `Context`.
   Points are in document units, or, once a `Resize` event has given the
   element's size, in its pixels, mapped through the document's view. A
-  press with `Button: 2` starts nothing.
+  press with `Button: 2` starts nothing. While a vertex kind from the
+  palette is carried, `Placing()` outlines it where a release would add
+  it, once the pointer has moved; a host that knows the pointer is off
+  the drawing sets `Off` on the move, which takes the outline away, and
+  on the release, which then adds nothing, as a click on the palette
+  should. With `Off` never set, a release adds the vertex wherever it
+  is.
 - **Context requests:** a `Context` event ends the gesture under way,
   as Escape does, and selects what is at its point unless it is
   already selected; on the background it selects nothing. With
@@ -350,7 +356,8 @@ ch, err = e.Handle(edit.Event{Kind: edit.Key, Key: "Delete"})
   alone, as one undo step; refused in view mode, while held, during a
   gesture and for a kind that is not a vertex kind. `ShowPlacing(kind,
   p)` has the overlay outline the kind where `Place` would put it, and
-  `ShowPlacing(gw.None, p)` clears it; `Placing()` reads it, and
+  `ShowPlacing(gw.None, p)` clears it; `Placing()` reads it, or the
+  palette item being carried, and
   `Overlay` passes it to the renderer (`svg.Options.Placing`).
 - **Properties:** `Properties()` describes the one selected element for
   a panel, and `SetLabel` and `SetAttr` change it as commands.

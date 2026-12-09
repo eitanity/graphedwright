@@ -56,8 +56,16 @@ func (e *Editor) ShowPlacing(kind gw.KindIndex, p gw.Point) error {
 	return nil
 }
 
-// Placing is the vertex kind ShowPlacing outlines, and where; ok is
-// false when it outlines none.
+// Placing is the vertex kind the overlay outlines, and where; ok is
+// false when it outlines none. It is ShowPlacing's, or else, while a
+// palette item is carried over the drawing, the item where a release
+// would add it: the kind's shape at its size follows the pointer.
 func (e *Editor) Placing() (kind gw.KindIndex, at gw.Point, ok bool) {
-	return e.placingKind, e.placingAt, e.placingKind != gw.None
+	if e.placingKind != gw.None {
+		return e.placingKind, e.placingAt, true
+	}
+	if e.g.Activity() == Placing && e.overDrawing && e.item >= 0 && int(e.item) < e.d.Kinds().VertexKinds() {
+		return e.item, e.inView(e.snap(e.last), e.item), true
+	}
+	return gw.None, gw.Point{}, false
 }

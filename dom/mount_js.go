@@ -159,8 +159,13 @@ func (h *Handle) pointer(kind edit.EventKind, ev js.Value) any {
 	if !h.ptr.track(kind, ev.Get("pointerId").Int()) {
 		return nil
 	}
-	p := h.toDoc(ev.Get("clientX").Float(), ev.Get("clientY").Float())
-	e := edit.Event{Kind: kind, Point: p, Button: ev.Get("button").Int(), Modifiers: modifiers(ev)}
+	x, y := ev.Get("clientX").Float(), ev.Get("clientY").Float()
+	e := edit.Event{Kind: kind, Point: h.toDoc(x, y), Button: ev.Get("button").Int(), Modifiers: modifiers(ev)}
+	if h.ed.State() == edit.Placing {
+		// A palette item is outlined over the drawing alone, and let go
+		// off it, as a click on its button is, adds nothing.
+		e.Off = !h.inDrawing(x, y)
+	}
 	switch {
 	case kind == edit.PointerDown:
 		h.el.Call("focus")

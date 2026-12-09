@@ -86,6 +86,10 @@ type Event struct {
 	DeltaX    float64      // for Wheel: the horizontal scroll in document units
 	Text      string       // for TextDone
 	Keyboard  bool         // for Context: from the keyboard, with no point; it is on the selection
+	// Off is for PointerMove and PointerUp, from a host that knows: the
+	// pointer is off the drawing, so a palette item carried there is not
+	// outlined, and dropped there adds nothing.
+	Off bool
 }
 
 // ContextRequest is the last Context event: what it is on, where, and
@@ -130,6 +134,9 @@ type Editor struct {
 	// for a host's own palette (ShowPlacing), or gw.None.
 	placingKind gw.KindIndex
 	placingAt   gw.Point
+	// overDrawing: while a palette item is carried, the pointer has
+	// moved over the drawing, and the overlay outlines the item there.
+	overDrawing bool
 
 	selV     []gw.VertexIndex
 	selE     []gw.EdgeIndex
@@ -647,9 +654,9 @@ func (e *Editor) do(a gesture.Actions, ge gesture.Event, in input) error {
 	case gesture.ActEndResize:
 		return e.endResize()
 	case gesture.ActPlacing:
-		e.item = in.ev.Item
+		e.item, e.overDrawing = in.ev.Item, false
 	case gesture.ActPlace:
-		return e.place(in.p)
+		return e.drop(in)
 	case gesture.ActChooseEdge:
 		e.chooseEdge(in.ev.Item)
 	case gesture.ActTab:

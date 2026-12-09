@@ -197,3 +197,53 @@ func hostKind(el js.Value, h *dom.Handle, t *kindHost, r *report) {
 		connecting && t.replaced == 1 && n == 1 && kind == 1 && undone,
 		"connecting "+strconv.FormatBool(connecting)+", replaced "+strconv.Itoa(t.replaced)+", edges "+strconv.Itoa(n)+" of kind "+strconv.Itoa(int(kind))+", undone "+strconv.FormatBool(undone))
 }
+
+// paletteDrag checks a drag from the palette bar: while the item is
+// carried over the drawing, its kind's shape at its size is outlined
+// under the pointer, and goes off the drawing; a drop over the drawing
+// adds the vertex where the outline was; and a click on the button,
+// let go where it was pressed, adds nothing and leaves no outline.
+func paletteDrag(el js.Value, h *dom.Handle, r *report) {
+	d := h.Document()
+	item := el.Call("querySelector", ".graphedwright-palette .graphedwright-item")
+	if !item.Truthy() {
+		r.check("a palette drag outlines its kind under the pointer", false, "no palette item")
+		return
+	}
+	outline := func() js.Value { return el.Call("querySelector", "svg .overlay .placing") }
+	box := item.Call("getBoundingClientRect")
+	bx, by := box.Get("left").Float()+2, box.Get("top").Float()+2
+	x, y := drawingAt(el, 0.5, 0.5)
+	before := d.LiveVertices()
+
+	item.Call("dispatchEvent", pointerAt("pointerdown", bx, by, 41))
+	pressedOnly := !outline().Truthy()
+	js.Global().Call("dispatchEvent", pointerAt("pointermove", x, y, 41))
+	g := outline()
+	var under bool
+	var w float64
+	if g.Truthy() {
+		b := g.Call("getBoundingClientRect")
+		cx, cy := b.Get("left").Float()+b.Get("width").Float()/2, b.Get("top").Float()+b.Get("height").Float()/2
+		under, w = math.Abs(cx-x) <= 8 && math.Abs(cy-y) <= 8, b.Get("width").Float()
+	}
+	_, at, _ := h.Editor().Placing()
+	js.Global().Call("dispatchEvent", pointerAt("pointermove", bx, by, 41))
+	offGone := !outline().Truthy()
+	js.Global().Call("dispatchEvent", pointerAt("pointermove", x, y, 41))
+	js.Global().Call("dispatchEvent", pointerAt("pointerup", x, y, 41))
+	v := gw.VertexIndex(d.VertexSlots() - 1) //nolint:gosec // the vertex just added, within the capacity
+	dropped := d.LiveVertices() == before+1 && d.Vertex(v).Pos() == at && !outline().Truthy()
+	r.check("a palette drag outlines its kind under the pointer over the drawing, not off it, and drops where the outline was",
+		pressedOnly && under && w > 0 && offGone && dropped,
+		"no outline on the press "+strconv.FormatBool(pressedOnly)+", under "+strconv.FormatBool(under)+" "+num(w)+" wide, gone off the drawing "+strconv.FormatBool(offGone)+
+			", dropped "+strconv.FormatBool(dropped)+" at "+num(d.Vertex(v).Pos().X)+","+num(d.Vertex(v).Pos().Y)+" for "+num(at.X)+","+num(at.Y))
+	h.Undo()
+
+	before = d.LiveVertices()
+	item.Call("dispatchEvent", pointerAt("pointerdown", bx, by, 42))
+	js.Global().Call("dispatchEvent", pointerAt("pointerup", bx, by, 42))
+	r.check("a click on a vertex kind's button adds nothing and leaves the editor idle",
+		d.LiveVertices() == before && h.Editor().State() == edit.Idle && !outline().Truthy(),
+		"vertices "+strconv.Itoa(before)+" then "+strconv.Itoa(d.LiveVertices())+", state "+h.Editor().State().String())
+}

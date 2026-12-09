@@ -41,6 +41,7 @@ func (e *Editor) pointerMove(ev Event) error {
 	if !e.panned {
 		e.last = p
 	}
+	e.overDrawing = !ev.Off
 	e.hover = e.hitAt(e.last)
 	return err
 }
@@ -277,6 +278,16 @@ func (e *Editor) edgeKindFor(from, to gw.VertexIndex) gw.KindIndex {
 		}
 	}
 	return gw.None
+}
+
+// drop adds the palette's vertex kind where the pointer was let go,
+// unless that is off the drawing, as for a click on the palette.
+func (e *Editor) drop(in input) error {
+	if in.ev.Off {
+		e.item = gw.None
+		return nil
+	}
+	return e.place(in.p)
 }
 
 // place drops a vertex kind from the palette at the snapped point, in

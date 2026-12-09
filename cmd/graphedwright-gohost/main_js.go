@@ -623,6 +623,7 @@ func controls(el js.Value, h *dom.Handle, t *host, r *report) {
 		h.Undo()
 	}
 	r.check("a vertex kind's button starts placing it, and a drop places one", placing && placed == before+1 && h.Document().LiveVertices() == before, "placing "+strconv.FormatBool(placing)+", vertices "+strconv.Itoa(before)+" then "+strconv.Itoa(placed)+" then "+strconv.Itoa(h.Document().LiveVertices()))
+	paletteDrag(el, h, r)
 
 	zoom := func(which string) js.Value {
 		return el.Call("querySelector", `.graphedwright-zoom [data-zoom="`+which+`"]`)

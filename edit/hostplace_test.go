@@ -155,3 +155,55 @@ func TestShowPlacing(t *testing.T) {
 		t.Errorf("ShowPlacing allocates %v", n)
 	}
 }
+
+// TestPaletteOutline: while a palette item is carried over the drawing,
+// the overlay outlines its kind where a release would add it; a move
+// off the drawing (Off) takes the outline away, and a release there adds
+// nothing; a release over it adds the vertex where the outline was. A
+// host that never sets Off has a release add the vertex wherever it is.
+func TestPaletteOutline(t *testing.T) {
+	d, e := fixture(t, gw.Caps{})
+	palette := edit.Event{Kind: edit.PaletteStart, Item: kLeaf}
+	send(t, e, palette)
+	if _, _, ok := e.Placing(); ok {
+		t.Error("an outline before the pointer moved over the drawing")
+	}
+	send(t, e, move(301, 153))
+	k, at, ok := e.Placing()
+	if !ok || k != kLeaf || at != pt(304, 152) {
+		t.Errorf("outline %v at %v (%v), want the leaf at (304, 152)", k, at, ok)
+	}
+	off := edit.Event{Kind: edit.PointerMove, Point: pt(301, -40), Off: true}
+	send(t, e, off)
+	if _, _, ok := e.Placing(); ok {
+		t.Error("outlined off the drawing")
+	}
+	send(t, e, edit.Event{Kind: edit.PointerUp, Point: pt(301, -40), Off: true})
+	if d.LiveVertices() != 4 || d.CanUndo() || e.State() != edit.Idle {
+		t.Errorf("a release off the drawing: %d vertices, state %v", d.LiveVertices(), e.State())
+	}
+	if _, _, ok := e.Placing(); ok {
+		t.Error("an outline after the release")
+	}
+
+	send(t, e, palette, move(301, 153), up(301, 153))
+	v := gw.VertexIndex(d.VertexSlots() - 1) //nolint:gosec // the vertex just added, within the capacity
+	if d.LiveVertices() != 5 || d.Vertex(v).Pos() != at {
+		t.Errorf("a release over the drawing: %d vertices, at %v, want %v", d.LiveVertices(), d.Vertex(v).Pos(), at)
+	}
+	if _, _, ok := e.Placing(); ok {
+		t.Error("an outline after the drop")
+	}
+
+	// Control: with no Off, a press and a release add the vertex.
+	send(t, e, palette, up(900, -40))
+	if d.LiveVertices() != 6 {
+		t.Errorf("a release with no Off added nothing: %d vertices", d.LiveVertices())
+	}
+
+	if n := testing.AllocsPerRun(100, func() {
+		_, _, _ = e.Placing()
+	}); n != 0 {
+		t.Errorf("Placing allocates %v", n)
+	}
+}
