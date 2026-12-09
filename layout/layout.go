@@ -212,7 +212,7 @@ type Layouter struct {
 	edges    int       // the document's edge slots, live or not
 	w        []float64 // node widths, as h is heights
 	lw, lx   []float64 // each layer's widest node and its x
-	lg       []float64 // the room the labels in the gap before each layer need
+	lg       []float64 // the room the labels in the gap before each layer need; once the layers are spaced, in a level with placed vertices, each layer's widest vertex left for the layout (placedLayers)
 	rg       []float64 // and the room the runs along it in a container need on both sides (gaproom.go)
 	roomB    []bool    // whether the gap before a member's layer has room for runs
 	roomA    []bool    // and the gap after it
@@ -654,23 +654,29 @@ func (l *Layouter) bends(d *gw.Document, c gw.VertexIndex, ox, oy float64, opts 
 // dummyBends writes the bends of edge i's dummies through w from off,
 // in the edge's own direction: a backward edge's dummies run from its
 // target's layer, so its bends are taken last dummy first, each band
-// right side first.
+// right side first. A band's bends lie at no lower x than the band's
+// before it, so that where layers lie closer than their bands, between
+// placed vertices, the route still runs on and never back.
 func (l *Layouter) dummyBends(i int, g, ox, oy float64, w gw.BendWriter, off int) {
 	back := l.layer[l.eFrom[i]] > l.layer[l.eTo[i]]
+	prev := math.Inf(-1)
 	// bound: the dummies of one edge, below the budget
-	for k := int32(0); k < l.dN[i]; k++ {
-		j := l.dFirst[i] + k
-		near, far := 2*k, 2*k+1
+	for t := int32(0); t < l.dN[i]; t++ {
+		j := l.dFirst[i] + t // by layer, in x
+		low, high := 2*t, 2*t+1
 		if back {
-			j = l.dFirst[i] + l.dN[i] - 1 - k
-			near, far = far, near
+			k := l.dN[i] - 1 - t
+			low, high = 2*k+1, 2*k
 		}
 		lx, half := l.lx[l.layer[j]], float64(l.lw[l.layer[j]]/2)+float64(g/2)
 		y := math.Round(l.y[j]/g) * g
-		x, py := l.swap(math.Floor((lx-half)/g)*g, y)
-		w.Set(off+int(near), gw.Point{X: x - ox, Y: py - oy})
-		x, py = l.swap(math.Ceil((lx+half)/g)*g, y)
-		w.Set(off+int(far), gw.Point{X: x - ox, Y: py - oy})
+		x0 := math.Max(math.Floor((lx-half)/g)*g, prev)
+		x1 := math.Max(math.Ceil((lx+half)/g)*g, x0)
+		prev = x1
+		x, py := l.swap(x0, y)
+		w.Set(off+int(low), gw.Point{X: x - ox, Y: py - oy})
+		x, py = l.swap(x1, y)
+		w.Set(off+int(high), gw.Point{X: x - ox, Y: py - oy})
 	}
 }
 

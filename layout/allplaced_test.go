@@ -1,7 +1,6 @@
 package layout_test
 
 import (
-	"fmt"
 	"testing"
 
 	gw "code.eitanity.com/graphedwright"
@@ -12,11 +11,18 @@ import (
 // it, as a host that keeps its users' places has it: a threat, the loss
 // and the outcome it may be resisted as, a split of the loss, and its
 // two outcomes, with labelled edges, two of which span layers. The
-// vertex sizes and places are those of a FAIR example's first graph.
-func placedFair(t *testing.T) *gw.Document {
+// vertex sizes and places are those of a FAIR example's first graph,
+// across the flow given.
+func placedFair(t *testing.T, f gw.Flow) *gw.Document {
 	t.Helper()
 	sizes := []gw.Size{{W: 36, H: 36}, {W: 44, H: 44}, {W: 191, H: 88}, {W: 170, H: 44}, {W: 44, H: 44}, {W: 254, H: 88}, {W: 170, H: 44}}
 	at := []gw.Point{{X: 0, Y: 128}, {X: 360, Y: 128}, {X: 720, Y: 80}, {X: 720, Y: 168}, {X: 880, Y: 80}, {X: 1352, Y: 32}, {X: 1352, Y: 128}}
+	if f == gw.TopToBottom {
+		for i := range at {
+			at[i] = gw.Point{X: at[i].Y, Y: at[i].X}
+			sizes[i] = gw.Size{W: sizes[i].H, H: sizes[i].W}
+		}
+	}
 	s := gw.Schema{EdgeKinds: []gw.EdgeKind{{Name: "to", Arrow: true}}}
 	for i, z := range sizes {
 		s.VertexKinds = append(s.VertexKinds, gw.VertexKind{Name: "k" + string(rune('a'+i)), Size: z})
@@ -25,6 +31,7 @@ func placedFair(t *testing.T) *gw.Document {
 	if err != nil {
 		t.Fatal(err)
 	}
+	d.SetFlow(f)
 	for i, p := range at {
 		if _, err := d.Apply(gw.Command{Op: gw.AddVertex, Kind: gw.KindIndex(i), Pos: p}); err != nil { //nolint:gosec // seven
 			t.Fatal(err)
@@ -39,23 +46,20 @@ func placedFair(t *testing.T) *gw.Document {
 	return d
 }
 
-// TestAllPlacedRoutes: with every vertex placed, a run keeps them where
-// they are and routes every edge between its ends: each bend past the
-// source's box, short of the target's, and on from the one before it.
-func TestAllPlacedRoutes(t *testing.T) {
-	d := placedFair(t)
-	want := make([]gw.Point, d.VertexSlots())
-	for v := range want {
-		want[v] = d.Vertex(gw.VertexIndex(v)).Pos() //nolint:gosec // bounded by the slots
+// along is a point's and a size's part along the flow.
+func along(f gw.Flow, p gw.Point, s gw.Size) (at, w float64) {
+	if f == gw.TopToBottom {
+		return p.Y, s.H
 	}
-	if _, err := layout.New(d.Caps()).Run(d, layout.Options{}); err != nil {
-		t.Fatal(err)
-	}
-	for v, p := range want {
-		if got := d.Vertex(gw.VertexIndex(v)).Pos(); got != p { //nolint:gosec // bounded by the slots
-			t.Errorf("vertex %d moved from %v to %v", v, p, got)
-		}
-	}
+	return p.X, s.W
+}
+
+// routedBetween checks that every edge of d is routed between its ends:
+// each bend past the source's box along the flow, short of the target's,
+// and on from the one before it. It returns how many edges span layers,
+// with more than a pair of bends.
+func routedBetween(t *testing.T, name string, d *gw.Document) int {
+	t.Helper()
 	long := 0
 	for x := range d.EdgeSlots() {
 		e := d.Edge(gw.EdgeIndex(x)) //nolint:gosec // bounded by the slots
@@ -63,36 +67,66 @@ func TestAllPlacedRoutes(t *testing.T) {
 			continue
 		}
 		f, to := d.Vertex(e.From()), d.Vertex(e.To())
-		prev, end := f.Pos().X+float64(f.Size().W/2), to.Pos().X-float64(to.Size().W/2)
+		fa, fw := along(d.Flow(), f.Pos(), f.Size())
+		ta, tw := along(d.Flow(), to.Pos(), to.Size())
+		prev, end := fa+float64(fw/2), ta-float64(tw/2)
 		if e.Bends().Len() > 2 {
 			long++
 		}
 		for k := range e.Bends().Len() {
-			b := e.Bends().At(k)
-			if b.X < prev || b.X > end {
-				t.Errorf("edge %d: bend %d at x %v, not between %v and %v (all %v)", x, k, b.X, prev, end, bends(e))
+			b, _ := along(d.Flow(), e.Bends().At(k), gw.Size{})
+			if b < prev || b > end {
+				t.Errorf("%s: edge %d: bend %d at %v along the flow, not between %v and %v (all %v)", name, x, k, b, prev, end, bends(e))
 				break
 			}
-			prev = b.X
+			prev = b
 		}
 	}
-	if long == 0 {
-		t.Error("no edge spans layers, so the test proves nothing")
+	return long
+}
+
+// TestAllPlacedRoutes: with every vertex placed, a run keeps them where
+// they are and routes every edge between its ends, in either flow.
+func TestAllPlacedRoutes(t *testing.T) {
+	for _, f := range []gw.Flow{gw.LeftToRight, gw.TopToBottom} {
+		d := placedFair(t, f)
+		want := make([]gw.Point, d.VertexSlots())
+		for v := range want {
+			want[v] = d.Vertex(gw.VertexIndex(v)).Pos() //nolint:gosec // bounded by the slots
+		}
+		if _, err := layout.New(d.Caps()).Run(d, layout.Options{}); err != nil {
+			t.Fatal(err)
+		}
+		for v, p := range want {
+			if got := d.Vertex(gw.VertexIndex(v)).Pos(); got != p { //nolint:gosec // bounded by the slots
+				t.Errorf("flow %d: vertex %d moved from %v to %v", f, v, p, got)
+			}
+		}
+		if routedBetween(t, "all placed", d) == 0 {
+			t.Errorf("flow %d: no edge spans layers, so the test proves nothing", f)
+		}
 	}
 }
 
-// TestSomePlacedUnchanged: a document with an unplaced vertex is laid
-// out as it was, its layers spaced for its nodes and labels: here the
-// same drawing with its last vertex let go, compared with the layout
-// recorded before every-placed levels were laid out where they lie.
-func TestSomePlacedUnchanged(t *testing.T) {
-	d := placedFair(t)
-	d.Place(6, d.Vertex(6).Pos(), false)
-	if _, err := layout.New(d.Caps()).Run(d, layout.Options{}); err != nil {
-		t.Fatal(err)
-	}
-	if got := routes(d); got != somePlacedRoutes {
-		t.Errorf("routes changed:\n%s\nwant\n%s", got, somePlacedRoutes)
+// TestSomePlacedRoutes: with one outcome of the split let go, the run
+// lays it out between the split and the placed outcome beside it, and
+// routes every edge between its ends, the one to the placed outcome
+// included, in either flow.
+func TestSomePlacedRoutes(t *testing.T) {
+	for _, f := range []gw.Flow{gw.LeftToRight, gw.TopToBottom} {
+		d := placedFair(t, f)
+		d.Place(6, d.Vertex(6).Pos(), false)
+		if _, err := layout.New(d.Caps()).Run(d, layout.Options{}); err != nil {
+			t.Fatal(err)
+		}
+		split, _ := along(f, d.Vertex(4).Pos(), gw.Size{})
+		placed, _ := along(f, d.Vertex(5).Pos(), gw.Size{})
+		if free, _ := along(f, d.Vertex(6).Pos(), gw.Size{}); free <= split || free >= placed {
+			t.Errorf("flow %d: the outcome let go is at %v along the flow, not between the split at %v and the placed one at %v", f, free, split, placed)
+		}
+		if routedBetween(t, "some placed", d) == 0 {
+			t.Errorf("flow %d: no edge spans layers, so the test proves nothing", f)
+		}
 	}
 }
 
@@ -103,21 +137,3 @@ func bends(e gw.EdgeView) []gw.Point {
 	}
 	return out
 }
-
-func routes(d *gw.Document) string {
-	s := positions(d)
-	for x := range d.EdgeSlots() {
-		if e := d.Edge(gw.EdgeIndex(x)); e.Live() { //nolint:gosec // bounded by the slots
-			s += fmt.Sprintln(x, bends(e))
-		}
-	}
-	return s
-}
-
-const somePlacedRoutes = `v1@0,128 v2@360,128 v3@720,80 v4@720,168 v5@880,80 v6@1352,32 v7@1816,80 0 [{56 128} {264 128}]
-1 [{392 80} {600 80} {632 80} {840 80}]
-2 [{392 168} {600 168} {632 168} {840 168}]
-3 []
-4 [{1712 128} {1920 128}]
-5 []
-`
