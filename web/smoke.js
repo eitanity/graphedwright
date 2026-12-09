@@ -219,7 +219,7 @@ async function main() {
   const hi = graphedwright.create(clash, { schema: "iconic" }).ok;
   icons.load = graphedwright.load(hi, { schema: "iconic", vertices: [{ id: "p", kind: "part", label: "p", attrs: { values: "{:pert}duration" } }], edges: [] });
   const drawnI = graphedwright.svg(hi).ok || "";
-  icons.symbol = drawnI.includes('class="icon icon-pert" viewBox="-8 -6 16 12"><path class="line" d="M ');
+  icons.symbol = drawnI.includes('class="icon icon-pert" viewBox="-8 -6 16 12"><path class="line" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" d="M ');
   icons.use = drawnI.includes('<use class="icon icon-pert" href="#') && drawnI.includes(">duration</text>");
   icons.dom = clash.querySelectorAll("svg use.icon-pert").length;
   graphedwright.destroy(hi);

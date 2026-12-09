@@ -95,21 +95,29 @@ func (r *Renderer) provided(class string, s gw.ShapeView, size gw.Size, turned b
 	o.Str(`<g class="shape shape-`)
 	o.Str(s.Name()) // a word of lowercase letters, digits and '-', as the schema checked it
 	o.Str(`">`)
-	r.paths(n, s)
+	r.paths(n, s, false)
 	o.Str(`</g>`)
 }
 
 // paths writes a provided shape's paths, or an icon's, mapped by n,
-// each a line or a mark.
-func (r *Renderer) paths(n nine, s gw.ShapeView) {
+// each a line or a mark; painted, as an icon's are, with its fill and
+// stroke as attributes too, in currentColor: a use's copy of an icon's
+// symbol lies outside the drawing, where the stylesheet's rules for
+// .graphedwright do not reach it, and a page's own rules still win.
+func (r *Renderer) paths(n nine, s gw.ShapeView, paint bool) {
 	o := r.o
 	// bound: the paths, at most MaxShapePaths
 	for i := range s.Paths() {
 		p := s.Path(i)
 		o.Str(`<path class="`)
-		if p.Fill() {
+		switch {
+		case p.Fill() && paint:
+			o.Str(`mark" fill="currentColor" stroke="none`)
+		case p.Fill():
 			o.Str(`mark`)
-		} else {
+		case paint:
+			o.Str(`line" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round`)
+		default:
 			o.Str(`line`)
 		}
 		o.Str(`" d="`)

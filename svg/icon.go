@@ -27,22 +27,26 @@ func (r *Renderer) iconSymbols(kinds *gw.Kinds, prefix string) {
 		o.Byte(' ')
 		o.Point(box.W, box.H)
 		o.Str(`">`)
-		r.paths(n, c)
+		r.paths(n, c, true)
 		o.Str(`</symbol>`)
 	}
 }
 
 // icon writes the icon named, if the schema declares it, in its square
 // at x, on the line whose baseline is at y; turned about the point
-// (px, y) when the text it goes before is.
-func (r *Renderer) icon(kinds *gw.Kinds, name []byte, x, y, px float64, prefix string) {
-	i := kinds.IconIndex(name)
+// (cx, cy) when the text it goes before is.
+func icon[T gw.Chars](r *Renderer, kinds *gw.Kinds, name T, x, y, cx, cy float64, prefix string) {
+	i := iconIndex(kinds, name)
 	if i < 0 {
 		return
 	}
 	o := r.o
 	o.Str(`<use class="icon icon-`)
-	o.Bytes(name) // lowercase letters, digits, '-' and '_', as IconOf found it
+	// bound: the name, at most 32 bytes of lowercase letters, digits, '-'
+	// and '_', as IconOf found it
+	for k := 0; k < len(name); k++ {
+		o.Byte(name[k])
+	}
 	o.Str(`" href="#`)
 	o.Name(prefix)
 	o.Str(`icon-`)
@@ -52,40 +56,32 @@ func (r *Renderer) icon(kinds *gw.Kinds, name []byte, x, y, px float64, prefix s
 	o.NumAttr("y", y-IconSize+2)
 	o.NumAttr("width", IconSize)
 	o.NumAttr("height", IconSize)
-	if r.turn {
-		o.Str(` transform="rotate(-90 `)
-		o.Point(px, y)
-		o.Str(`)"`)
-	}
+	r.turnAbout(cx, cy)
 	o.Str(`/>`)
 }
 
-// edgeText writes an edge's label as its kind's format draws it at
-// (x, y), with the anchor, after the icon it starts with: the text
-// moved past the icon's room, and a label centred on the edge centred
-// with its icon by the estimated width of its first line, of chars
-// characters with the icon's room (IconLabelLines).
-func (r *Renderer) edgeText(d *gw.Document, kind gw.EdgeKindView, e gw.EdgeView, chars int, x, y float64, anchor string, opts Options) {
-	label, format := r.edgeLabel(e), kind.LabelFormat()
-	name, n := gw.LabelIcon(format, label, e.Attrs())
-	at := x
-	if n > 0 {
-		r.skip = n
-		first := float64(float64(chars-gw.IconRunes) * opts.CharWidth)
-		room := float64(gw.IconRunes * opts.CharWidth)
-		start := x
-		switch anchor {
-		case "middle":
-			start, at = x-float64((room+first)/2), x+float64(room/2)
-		case anchorEnd:
-			start = x - first - room
-		default:
-			at = x + room
+// iconIndex is the index of the icon the schema declares with the name,
+// or -1.
+func iconIndex[T gw.Chars](kinds *gw.Kinds, name T) int {
+	// bound: the icons, at most MaxIcons
+	for i := range kinds.Icons() {
+		if n := kinds.Icon(i).Name(); len(n) == len(name) && n == string(name) {
+			return i
 		}
-		r.icon(d.Kinds(), name, start, y, at, opts.IDPrefix)
 	}
-	formatted(r, "label", format, label, e.Attrs(), at, y, 0, anchor, opts)
-	r.skip = 0
+	return -1
+}
+
+// edgeText writes an edge's label as its kind's format draws it at
+// (x, y), with the anchor: with its icons from its left (iconLabel)
+// when it holds any.
+func (r *Renderer) edgeText(d *gw.Document, kind gw.EdgeKindView, e gw.EdgeView, x, y float64, anchor string, opts Options) {
+	label, format := r.edgeLabel(e), kind.LabelFormat()
+	if hasIcon(format, label, e.Attrs()) {
+		iconLabel(r, d.Kinds(), "label", format, label, e.Attrs(), x, y, anchor, opts)
+		return
+	}
+	formatted(r, "label", format, label, e.Attrs(), x, y, 0, anchor, opts)
 }
 
 // entryIcon writes the icon a compartment's line starts with at x, on
@@ -97,7 +93,7 @@ func (r *Renderer) entryIcon(kinds *gw.Kinds, line []byte, x, y float64, prefix 
 		return line, 0
 	}
 	if !r.expand {
-		r.icon(kinds, name, x, y, x, prefix)
+		icon(r, kinds, name, x, y, x, y, prefix)
 	}
 	return line[n:], gw.IconRunes * gw.CharWidth
 }

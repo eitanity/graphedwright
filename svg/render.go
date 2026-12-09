@@ -170,9 +170,6 @@ type Renderer struct {
 	// written, a compartment's value, and an ID, a key or a value, each
 	// in a buffer of the document's label capacity (room).
 	lab, comp, scratch []byte
-	// skip is the bytes of an icon's token the label being written
-	// starts with, which are not written (edgeText).
-	skip int
 }
 
 // Render writes the whole document.
@@ -555,12 +552,12 @@ func (r *Renderer) levelLabels(d *gw.Document, kind gw.EdgeKindView, e gw.EdgeVi
 		r.label("stereotype", kind.Stereotype(), mid.X, near, 0, opts)
 		near += step
 	}
-	if runes, lines, chars := gw.IconLabelLines(kind.LabelFormat(), r.edgeLabel(e), e.Attrs()); runes > 0 {
+	if runes, lines, _ := gw.IconLabelLines(kind.LabelFormat(), r.edgeLabel(e), e.Attrs()); runes > 0 {
 		// Above the stroke, its last line is the nearest.
 		if side >= 0 {
 			near -= gw.MoreLines(lines)
 		}
-		r.edgeText(d, kind, e, chars, mid.X, near, "middle", opts)
+		r.edgeText(d, kind, e, mid.X, near, "middle", opts)
 	}
 	if note.Text != "" {
 		r.label("annotation", note.Text, mid.X, far, 0, opts)
@@ -578,10 +575,10 @@ func (r *Renderer) besideLabels(d *gw.Document, kind gw.EdgeKindView, e gw.EdgeV
 		x, other, anchor, otherAnchor = other, x, otherAnchor, anchor
 	}
 	above := y
-	if runes, lines, chars := gw.IconLabelLines(kind.LabelFormat(), r.edgeLabel(e), e.Attrs()); runes > 0 {
+	if runes, lines, _ := gw.IconLabelLines(kind.LabelFormat(), r.edgeLabel(e), e.Attrs()); runes > 0 {
 		// Its lines centred on the middle, the stereotype over them.
 		first := y - float64(gw.MoreLines(lines)/2)
-		r.edgeText(d, kind, e, chars, x, first, anchor, opts)
+		r.edgeText(d, kind, e, x, first, anchor, opts)
 		above = first - opts.FontSize
 	}
 	if kind.Stereotype() != "" {
@@ -606,14 +603,14 @@ func (r *Renderer) turnedLabels(d *gw.Document, kind gw.EdgeKindView, e gw.EdgeV
 		near, step, far = left, -opts.FontSize, right
 	}
 	r.turn = true
-	if runes, lines, chars := gw.IconLabelLines(kind.LabelFormat(), r.edgeLabel(e), e.Attrs()); runes > 0 {
+	if runes, lines, _ := gw.IconLabelLines(kind.LabelFormat(), r.edgeLabel(e), e.Attrs()); runes > 0 {
 		// A turned text's lines go right, each a line under the one
 		// before as it reads, so on the left the first is the furthest.
 		more := gw.MoreLines(lines)
 		if side < 0 {
 			near -= more
 		}
-		r.edgeText(d, kind, e, chars, near, at.Y, "middle", opts)
+		r.edgeText(d, kind, e, near, at.Y, "middle", opts)
 		if side >= 0 {
 			near += more
 		}
@@ -1101,7 +1098,7 @@ func writeLines[T string | []byte](r *Renderer, format string, label T, attrs gw
 // the label a format draws, escaped, and is the number of characters
 // the line has (gw.LabelLines).
 func writeLine[T string | []byte](r *Renderer, format string, label T, attrs gw.AttrList, k, n int, write bool) int {
-	w := lineWalk{o: r.o, k: k, n: n, skip: r.skip, write: write}
+	w := lineWalk{o: r.o, k: k, n: n, write: write}
 	// bound: the format's parts, at most its length
 	for more := true; more && w.at <= k; {
 		var before, after string
@@ -1123,7 +1120,6 @@ type lineWalk struct {
 	o         *out
 	k, n      int
 	at, count int
-	skip      int // bytes of an icon's token at the start, not walked
 	cr, write bool
 }
 
@@ -1131,10 +1127,6 @@ type lineWalk struct {
 func feed[T string | []byte](w *lineWalk, s T) {
 	// bound: the part
 	for i := 0; i < len(s) && w.at <= w.k; i++ {
-		if w.skip > 0 {
-			w.skip--
-			continue
-		}
 		c := s[i]
 		brk := c == '\r' || c == '\n' && !w.cr
 		w.cr = c == '\r'
@@ -1183,11 +1175,7 @@ func (r *Renderer) textOpen(class, mark string, x, y float64, anchor string) {
 	o.Str(` text-anchor="`)
 	o.Str(anchor)
 	o.Byte('"')
-	if r.turn {
-		o.Str(` transform="rotate(-90 `)
-		o.Point(x, y)
-		o.Str(`)"`)
-	}
+	r.turnAbout(x, y)
 	o.Byte('>')
 }
 
@@ -1288,7 +1276,7 @@ func (r *Renderer) edgeLabel(e gw.EdgeView) []byte {
 }
 
 // nonchar reports whether U+FFFE or U+FFFF starts at byte i.
-func nonchar[T string | []byte](s T, i int) bool {
+func nonchar[T gw.Chars](s T, i int) bool {
 	return s[i] == 0xef && i+2 < len(s) && s[i+1] == 0xbf && s[i+2] >= 0xbe
 }
 

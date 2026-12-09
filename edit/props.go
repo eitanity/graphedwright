@@ -153,12 +153,19 @@ func named(specs gw.AttrSpecList, key string) bool {
 
 // EditText is the text the host's input starts with while the state is
 // EditingText: the label of the element being edited, or, when its kind
-// names an EditAttr, that attribute's value. Done, the text is set where
-// it came from.
+// names an EditAttr, that attribute's value, without the icon tokens
+// that start its lines. Done, the text is set where it came from, each
+// line given back the token it started with (see icontext.go).
 func (e *Editor) EditText() string {
 	if e.g.Activity() != EditingText {
 		return ""
 	}
+	return withoutIcons(e.editSource())
+}
+
+// editSource is the text of the element being edited as it stands: its
+// label, or the attribute edited in its place.
+func (e *Editor) editSource() string {
 	if key := e.editAttr(); key != "" {
 		if e.editV != gw.None {
 			return e.d.Vertex(e.editV).Attrs().Value(key)

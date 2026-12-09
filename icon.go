@@ -113,12 +113,23 @@ func LabelIcon[T Chars](format string, label T, attrs AttrList) (name T, n int) 
 	return label[:0], 0
 }
 
-// IconLabelLines is LabelLines for a label that may start with an icon,
-// an edge's, the icon's token counted as IconRunes characters, and the
-// characters of its first line, the icon's room included.
+// IconLabelLines is LabelLines for a label that may hold icons, an
+// edge's: each token at the start of a value the format draws, or of a
+// line within one (IconAt), counted as IconRunes characters; and the
+// characters of its first line, the icons' room included.
 func IconLabelLines[T Chars](format string, label T, attrs AttrList) (widest, lines, first int) {
-	_, n := LabelIcon(format, label, attrs)
-	return labelLines(format, label, attrs, n)
+	return labelLines(format, label, attrs, true)
+}
+
+// IconAt is the icon that starts at byte i of a value a label format
+// draws, an edge's label or an attribute's value: a token {:name} at
+// the value's start or just after a line break in it (IconOf); 0 bytes
+// where none does.
+func IconAt[T Chars](value T, i int) (name T, n int) {
+	if i > 0 && value[i-1] != '\n' && value[i-1] != '\r' {
+		return value[:0], 0
+	}
+	return IconOf(value[i:])
 }
 
 // lineRunes is the characters of a compartment's line, an icon it starts

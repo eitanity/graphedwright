@@ -37,7 +37,9 @@ func TestIconOf(t *testing.T) {
 
 // TestLabelIcon: an edge's label as its format draws it starts with an
 // icon when the first part with text does, a value; a format's own text
-// before it, or an icon later in the label, is none.
+// before it, or an icon later in the label, is none. Every icon at the
+// start of a value or of a line within one counts as IconRunes
+// characters of its line; a token inside a line is text.
 func TestLabelIcon(t *testing.T) {
 	attrs := func(kv ...string) gw.AttrList {
 		var a []gw.Attr
@@ -54,9 +56,11 @@ func TestLabelIcon(t *testing.T) {
 	}{
 		{"", "{:pert}ab", gw.AttrList{}, "pert", 4, 1},
 		{"{trigger}{ / |effect}", "", attrs("trigger", "{:pert}go", "effect", "x"), "pert", 8, 1},
-		{"{trigger}{ / |effect}", "", attrs("effect", "{:pert}x"), "", 11, 1},
+		{"{trigger}{ / |effect}", "", attrs("effect", "{:pert}x"), "", 6, 1},
 		{"{guard}{trigger}", "", attrs("trigger", "{:pert}go\nlonger line"), "pert", 11, 2},
-		{"«{trigger}»", "", attrs("trigger", "{:pert}go"), "", 11, 1},
+		{"«{trigger}»", "", attrs("trigger", "{:pert}go"), "", 6, 1},
+		{"{trigger}", "", attrs("trigger", "{:pert}go\n{:pert}on and on"), "pert", 11, 2},
+		{"{label}", "a\r\n{:pert}bc", gw.AttrList{}, "", 4, 2},
 		{"{label}", "ab{:pert}", gw.AttrList{}, "", 9, 1},
 	} {
 		name, _ := gw.LabelIcon(c.format, c.label, c.attrs)

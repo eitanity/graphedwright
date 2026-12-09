@@ -2,6 +2,8 @@ package svg_test
 
 import (
 	"bytes"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -52,10 +54,10 @@ func icons(t testing.TB) (*gw.Document, svg.Options) {
 	depot := vertex(t, d, 0, "depot", 520, 60)
 	must(t, d, gw.Command{Op: gw.SetAttr, Vertex: depot, Key: "values", Value: "{:}empty\n{:Pert}capital\ntext {:pert} inside"})
 	yard := vertex(t, d, 0, "yard", 520, 220)
-	edge(t, d, 0, vehicle, depot, gw.None, gw.None, "{:count}12 trips", 0)
+	edge(t, d, 0, vehicle, depot, gw.None, gw.None, "{:count}12 trips\n{:pert}per day", 0)
 	move := edge(t, d, 1, vehicle, yard, gw.None, gw.None, "", 0)
 	must(t, d, gw.Command{Op: gw.SetAttr, Edge: move, Vertex: gw.None, Key: "trigger", Value: "{:pert}arrive"})
-	must(t, d, gw.Command{Op: gw.SetAttr, Edge: move, Vertex: gw.None, Key: "effect", Value: "load()"})
+	must(t, d, gw.Command{Op: gw.SetAttr, Edge: move, Vertex: gw.None, Key: "effect", Value: "{:count}load()"})
 	return d, svg.Options{Title: "Icons", Mode: svg.View}
 }
 
@@ -122,5 +124,64 @@ func TestIconsAllocate(t *testing.T) {
 		}); n != 0 {
 			t.Errorf("%s: %v allocations a render", opts.Title, n)
 		}
+	}
+}
+
+// TestEdgeIconGap: each icon of an edge's label, at the start of a line
+// or of a value its format draws, lies its room, IconRunes characters,
+// before the text it goes before, on that text's line, whatever the
+// anchor and turned or not; and each of the label's lines is drawn.
+func TestEdgeIconGap(t *testing.T) {
+	use := regexp.MustCompile(`<use class="icon[^"]*" href="[^"]*" x="([-\d.]+)" y="([-\d.]+)"`)
+	span := regexp.MustCompile(`<tspan x="([-\d.]+)" y="([-\d.]+)"`)
+	for _, c := range []struct {
+		name  string
+		draw  func(testing.TB) (*gw.Document, svg.Options)
+		icons int
+	}{{"across", icons, 4}, {"down", iconsDown, 2}} {
+		d, opts := c.draw(t)
+		out := render(t, d, opts)
+		out = out[strings.Index(out, `<g class="edges"`):strings.Index(out, `<g class="vertices"`)]
+		spans := map[[2]float64]bool{}
+		for _, m := range span.FindAllStringSubmatch(out, -1) {
+			spans[[2]float64{num(t, m[1]), num(t, m[2])}] = true
+		}
+		uses := use.FindAllStringSubmatch(out, -1)
+		if len(uses) != c.icons {
+			t.Errorf("%s: %d icons drawn, want %d", c.name, len(uses), c.icons)
+		}
+		for _, m := range uses {
+			at := [2]float64{num(t, m[1]) + gw.IconRunes*7, num(t, m[2]) + svg.IconSize - 2}
+			if !spans[at] {
+				t.Errorf("%s: icon at %s,%s has no text at %v", c.name, m[1], m[2], at)
+			}
+		}
+	}
+}
+
+func num(t *testing.T, s string) float64 {
+	t.Helper()
+	f, err := strconv.ParseFloat(s, 64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+// TestIconPaint: an icon's symbol carries its paths' paint, so that a
+// use's copy is drawn as lines or marks where the stylesheet does not
+// reach it: a line unfilled and stroked in currentColor, a mark filled
+// in it; a provided shape's paths are left to the stylesheet.
+func TestIconPaint(t *testing.T) {
+	d, opts := icons(t)
+	out := render(t, d, opts)
+	line := `<path class="line" fill="none" stroke="currentColor" stroke-width="1.5"`
+	mark := `<path class="mark" fill="currentColor" stroke="none"`
+	symbols := out[strings.Index(out, "<symbol"):strings.LastIndex(out, "</symbol>")]
+	if strings.Count(symbols, line) != 2 || strings.Count(symbols, mark) == 0 {
+		t.Errorf("icon symbols do not carry their paint: %s", symbols)
+	}
+	if strings.Count(out, `fill="none"`) != strings.Count(symbols, `fill="none"`) {
+		t.Error("paint written outside the icons' symbols")
 	}
 }

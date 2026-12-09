@@ -38,9 +38,9 @@ svg.graphedwright[width] { max-width: 100%; height: auto; }
 .graphedwright .edge text { paint-order: stroke; stroke: #ffffff; stroke-width: 3px; stroke-linejoin: round; }
 
 /* An icon is drawn in currentColor, its color the fill of the text it
-   goes before. */
-.graphedwright .icon .line { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
-.graphedwright .icon .mark { fill: currentColor; stroke: none; }
+   goes before; its paths carry their fill and stroke as attributes,
+   which reach a use's copy of its symbol, as these rules would not in
+   every browser. */
 .graphedwright .vertex .compartment .icon { color: #2d3748; }
 .graphedwright .edge .icon { color: #2d3748; }
 

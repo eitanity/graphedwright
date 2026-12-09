@@ -454,10 +454,12 @@ restyle it with CSS or script it.
   `.plus` for a circled plus.
 - **Icons:** each icon the schema declares is a `symbol.icon` with
   `.icon-<name>` in the `defs`, holding a `path.line` or `path.mark` for
-  each of its paths. A compartment's line or an edge's label that starts
+  each of its paths, its paint as attributes in `currentColor`. A
+  compartment's line, or a line or value of an edge's label, that starts
   with one has a `use.icon` with the same `.icon-<name>` before its
-  text. The default stylesheet draws them in `currentColor`, with
-  `color` set to the text's fill, so restyle an icon by its `color`.
+  text. The default stylesheet sets an icon's `color` to the text's
+  fill, so restyle an icon by its `color`; a rule on `.icon .line` or
+  `.icon .mark` still overrides the attributes.
 - **Annotations:** the class given to `annotate` is added as it is. It
   shares the drawing's own names, so one such as `label` or `port`
   takes the default stylesheet's rules for those.

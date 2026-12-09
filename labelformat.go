@@ -94,19 +94,16 @@ func lineCount[T Chars](s T, widest, n, lines, first int, cr bool) (int, int, in
 // which is one break (NextLine), wherever in the format's parts it
 // falls; the lines are drawn LabelLine apart.
 func LabelLines[T Chars](format string, label T, attrs AttrList) (widest, lines int) {
-	widest, lines, _ = labelLines(format, label, attrs, 0)
+	widest, lines, _ = labelLines(format, label, attrs, false)
 	return widest, lines
 }
 
 // labelLines is LabelLines with the first skip bytes of the label, an
 // icon's token in its first part with text, counted as IconRunes
 // characters, and the characters of its first line.
-func labelLines[T Chars](format string, label T, attrs AttrList, skip int) (widest, lines, first int) {
+func labelLines[T Chars](format string, label T, attrs AttrList, icons bool) (widest, lines, first int) {
 	n, cr := 0, false
 	first = -1
-	if skip > 0 {
-		n = IconRunes
-	}
 	lines = 1
 	// bound: the format's parts, at most its length
 	for more := true; more; {
@@ -114,10 +111,20 @@ func labelLines[T Chars](format string, label T, attrs AttrList, skip int) (wide
 		var value T
 		before, value, after, format = NextLabelPart(format, label, attrs)
 		widest, n, lines, first, cr = lineCount(before, widest, n, lines, first, cr)
-		if skip > 0 && len(value) > 0 {
-			value, skip = value[skip:], 0
+		// bound: the value's icons, at most one a line
+		for at := 0; at < len(value); {
+			end := len(value)
+			if icons {
+				if _, k := IconAt(value, at); k > 0 {
+					n += IconRunes
+					at += k
+					continue
+				}
+				end = nextBreak(value, at)
+			}
+			widest, n, lines, first, cr = lineCount(value[at:end], widest, n, lines, first, cr)
+			at = end
 		}
-		widest, n, lines, first, cr = lineCount(value, widest, n, lines, first, cr)
 		widest, n, lines, first, cr = lineCount(after, widest, n, lines, first, cr)
 		more = format != ""
 	}
@@ -125,6 +132,21 @@ func labelLines[T Chars](format string, label T, attrs AttrList, skip int) (wide
 		first = n
 	}
 	return max(widest, n), lines, first
+}
+
+// nextBreak is the index just past the next line break in s from i,
+// a carriage return and the line feed after it together, or len(s).
+func nextBreak[T Chars](s T, i int) int {
+	// bound: the rest of s
+	for ; i < len(s); i++ {
+		if c := s[i]; c == '\n' || c == '\r' {
+			if c == '\r' && i+1 < len(s) && s[i+1] == '\n' {
+				i++
+			}
+			return i + 1
+		}
+	}
+	return len(s)
 }
 
 // LabelLine is how far apart the lines of a label are drawn, as a

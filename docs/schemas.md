@@ -265,10 +265,11 @@ d.Apply(gw.Command{Op: gw.SetAttr, Vertex: v, Key: "values", Value: "{:pert}dura
 | `Paths` | up to 8, as a shape's: `{D, Fill}`, `Fill` for a mark (`path.mark`), else a line (`path.line`) |
 
 - **Where a token counts:** at the start of each line of a
-  compartment's value, and at the start of an edge's label as its
-  kind's `LabelFormat` draws it, as when the format's first value with
-  text starts with one. Anywhere else, such as a vertex's label, the
-  middle of a line, or a line starting `{:}` or `{:Pert}`, it is text.
+  compartment's value, and in an edge's label at the start of each
+  value its kind's `LabelFormat` draws, the label or an attribute's, and
+  of each line within one. Anywhere else, such as a vertex's label, the
+  format's own text, the middle of a line, or a line starting `{:}` or
+  `{:Pert}`, it is text.
 - **Room:** the token is not drawn. The icon takes `gw.IconRunes` (2)
   characters of the line's room in its place, so a compartment's widest
   line and the layout's room for an edge's label count it. A name the
@@ -279,10 +280,19 @@ d.Apply(gw.Command{Op: gw.SetAttr, Vertex: v, Key: "values", Value: "{:pert}dura
 - **Drawing:** each icon is written once in the drawing's `<defs>` as a
   `<symbol class="icon icon-<name>">`, and each line that starts with it
   has a `<use class="icon icon-<name>">` before its text. A cut line
-  keeps its icon and cuts the text; a label centred on an edge is
-  centred with its icon, and a turned label's icon turns with it. The
-  default stylesheet draws an icon's paths in `currentColor` and sets
-  its `color` to the text's fill, so a host restyles an icon by `color`.
+  keeps its icon and cuts the text. An edge's label with an icon is
+  written from its left, its widest line placed as the label would be,
+  and each text after an icon is a `tspan` of its own starting the
+  icon's room on, so the icon lies one space from it in any font; a
+  turned label's icons turn with it. An icon's paths carry their paint
+  as attributes in `currentColor`, `fill="none"` and a stroke for a
+  line, a fill for a mark, so a `use`'s copy is drawn the same in every
+  browser; the default stylesheet sets an icon's `color` to the text's
+  fill, so a host restyles an icon by `color`.
+- **Editing:** the label input shows the text without the tokens that
+  start its lines. Done, each line gets back the token it started
+  with, unless it was typed with one of its own, so a label left as it
+  was keeps its icons; a line added has none.
 
 A schema has at most 64 icons. Their paths are parsed and refused as a
 shape's are, naming the icon.
