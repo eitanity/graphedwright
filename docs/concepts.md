@@ -243,7 +243,13 @@ The layout (`layout.Layouter`) is layered:
    edge's placeholders are brought into one row where they fit, so that
    it runs straight past the layers between its ends, and a placeholder
    next to an end is kept out of the spread of the ends there (below).
-   Everything lands on a grid (8).
+   Everything lands on a grid (8). A placed vertex is in the layer of
+   the pitch band its x falls in, and keeps its x. Where every vertex
+   of a drawing (or of a container's) is placed, the layers lie where
+   their vertices are instead: a layer spans its vertices, and the
+   layers of placeholders alone share the room between the layers on
+   either side, each narrowed to fit, so that every edge is routed
+   between its ends.
 5. **Routes:** each long edge is routed through its placeholders as
    bends, and an edge that would cross a vertex beside one of its ends
    is routed around it (below).

@@ -76,6 +76,9 @@ func (l *Layouter) placeLayers(opts Options) {
 		step := math.Max(opts.Pitch, float64((l.lw[k-1]+l.lw[k])/2)+math.Max(columnGap, l.lg[k])) + l.rg[k]
 		l.lx[k] = l.lx[k-1] + float64(math.Ceil(step/opts.Grid)*opts.Grid)
 	}
+	if l.allPinned() {
+		l.placedLayers(opts.Grid)
+	}
 	for i := range l.n {
 		l.x[i] = l.lx[l.layer[i]]
 		if i < l.realN && l.pin[i] {
