@@ -21,7 +21,10 @@ func (h *Handle) mount() {
 	h.el.Set("innerHTML", "")
 	h.palette = doc.Call("createElement", "div")
 	h.palette.Set("className", "graphedwright-palette")
-	h.el.Call("appendChild", h.palette)
+	if !h.noPalette {
+		// Without one, the bar is never put in the page, and never filled.
+		h.el.Call("appendChild", h.palette)
+	}
 	h.drawEl = doc.Call("createElement", "div")
 	h.drawEl.Set("className", "graphedwright-drawing")
 	h.el.Call("appendChild", h.drawEl)
@@ -105,7 +108,7 @@ func (h *Handle) buildPalette() {
 	doc := js.Global().Get("document")
 	h.palette.Set("innerHTML", "")
 	h.edgeItems = h.edgeItems[:0]
-	if h.ed.Mode() != edit.Edit {
+	if h.ed.Mode() != edit.Edit || h.noPalette {
 		return
 	}
 	kinds := h.d.Kinds()

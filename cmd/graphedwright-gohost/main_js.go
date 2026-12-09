@@ -224,6 +224,7 @@ func run(page js.Value, r *report) {
 	large(page, r)
 	moves(page, r, hostHover)
 	noText(page, r)
+	ownPalette(page, r)
 }
 
 // chains checks follow-ups that cannot be completed: past the bound, or

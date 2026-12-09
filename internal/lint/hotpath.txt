@@ -12,10 +12,12 @@ svg/hit.go
 svg/icon.go
 svg/label.go
 svg/place.go
+svg/placing.go
 svg/provided.go
 svg/render.go
 edit/editor.go
 edit/fold.go
+edit/hostplace.go
 edit/keys.go
 edit/pointer.go
 edit/select.go

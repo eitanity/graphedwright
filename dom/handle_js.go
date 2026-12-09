@@ -97,6 +97,7 @@ type Options struct {
 	DocIDPrefix string  // before each vertex's and edge's id in the page
 	Context     bool    // the host takes context requests: the browser's menu is not shown, and Host.Context is called
 	HostEvents  bool    // the host gives the handle its events with Event: the handle listens to none itself
+	NoPalette   bool    // no palette bar: the host has its own, and places with Place and Ghost
 	// MaxFollow is the most follow-up commands Changed may ask for in one
 	// event: 0 for DefaultMaxFollow, and at most the document's vertex
 	// and edge capacities together, enough for a rule that changes each
@@ -166,6 +167,7 @@ type Handle struct {
 	destroyed bool
 	// hostEvents: the host gives the handle its events (Options.HostEvents).
 	hostEvents bool
+	noPalette  bool // no palette bar (Options.NoPalette)
 }
 
 // Mount shows the document in the element, in an editor, and reports
@@ -186,7 +188,7 @@ func Mount(el js.Value, d *gw.Document, opts Options, host Host) (*Handle, error
 	if opts.View {
 		mode = edit.View
 	}
-	h := &Handle{el: el, d: d, r: svg.New(), lay: layout.NewBudget(d.Caps(), opts.Dummies), layCaps: d.Caps(), dummies: opts.Dummies, host: host, patch: !opts.NoPatch, context: opts.Context, grid: opts.Grid, noExpand: opts.NoExpand, maxFollow: maxFollow, follow: opts.MaxFollow, hostEvents: opts.HostEvents, id: make([]byte, 0, len(opts.DocIDPrefix)+d.Caps().LabelBytes)}
+	h := &Handle{el: el, d: d, r: svg.New(), lay: layout.NewBudget(d.Caps(), opts.Dummies), layCaps: d.Caps(), dummies: opts.Dummies, host: host, patch: !opts.NoPatch, context: opts.Context, grid: opts.Grid, noExpand: opts.NoExpand, maxFollow: maxFollow, follow: opts.MaxFollow, hostEvents: opts.HostEvents, noPalette: opts.NoPalette, id: make([]byte, 0, len(opts.DocIDPrefix)+d.Caps().LabelBytes)}
 	h.opts.IDPrefix, h.opts.DocIDPrefix, h.opts.NoFullText = opts.IDPrefix, opts.DocIDPrefix, opts.NoFullText
 	h.ed = edit.New(d, mode, h.grid)
 	h.ed.SetExpand(!h.noExpand)

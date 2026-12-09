@@ -126,6 +126,10 @@ type Editor struct {
 	// pixW and pixH are the element's size in CSS pixels, which Fit
 	// never scales the drawing past a unit to (SetElementSize).
 	pixW, pixH float64
+	// placingKind is the vertex kind the overlay outlines at placingAt
+	// for a host's own palette (ShowPlacing), or gw.None.
+	placingKind gw.KindIndex
+	placingAt   gw.Point
 
 	selV     []gw.VertexIndex
 	selE     []gw.EdgeIndex
@@ -398,6 +402,7 @@ func (e *Editor) Overlay(opts *svg.Options) {
 	opts.Target, opts.HasTarget = e.Target()
 	opts.Handle, opts.HasHandle = e.ResizeHandle()
 	opts.Hover, opts.HasHover = e.Expanded()
+	opts.Placing, opts.PlacingAt, opts.HasPlacing = e.Placing()
 	e.focusOptions(opts)
 	if e.g.View() {
 		opts.Mode = svg.View

@@ -66,6 +66,8 @@ svg.graphedwright[width] { max-width: 100%; height: auto; }
 .graphedwright .overlay rect.selection { fill: none; stroke: #3182ce; stroke-width: 1.5; stroke-dasharray: 3 2; }
 .graphedwright .overlay path.selection { fill: none; stroke: #3182ce; stroke-opacity: 0.4; stroke-linecap: round; stroke-linejoin: round; }
 .graphedwright .overlay .ghost { fill: none; stroke: #3182ce; stroke-width: 1.5; stroke-dasharray: 4 3; }
+/* A vertex kind's outline where a vertex of it would be added. */
+.graphedwright .overlay .placing { pointer-events: none; }
 .graphedwright .overlay .marquee { fill: rgba(49, 130, 206, 0.08); stroke: #3182ce; stroke-width: 1; }
 .graphedwright .overlay .handle { fill: #ffffff; stroke: #3182ce; stroke-width: 1.5; cursor: nwse-resize; }
 .graphedwright .overlay .expanded { pointer-events: none; }

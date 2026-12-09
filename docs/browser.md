@@ -269,7 +269,7 @@ func main() {
 
 - **The handle** draws whatever the host changes through it: `Apply`,
   `Undo`, `Redo`, `Load`, `Layout`, `SetMode`, `Annotate`, `Zoom`,
-  `Fit` and `Destroy`. `Hold` and `Release` hold the editor while the
+  `Fit`, `Place` and `Destroy`; `Ghost` draws, and changes nothing. `Hold` and `Release` hold the editor while the
   host waits on work of its own, as `hold(g)` and `release(g)` do. `Document` and `Editor` are for reading; change
   the document through the handle, so that the drawing follows.
 - **Showing one document after another:** `Load` of a document at the
@@ -331,14 +331,29 @@ func main() {
   for that one is not applied. A rule that may take many commands, one
   per element it changes, needs a `MaxFollow` and an undo depth
   (`gw.Caps.UndoDepth`) to match.
+- **A palette of the host's own:** mount with `Options.NoPalette`, and
+  the editor has no palette bar. While the user drags one of the
+  host's tiles over the drawing, `h.Ghost(kind, clientX, clientY)`
+  outlines a vertex of the kind under the pointer, on the grid, as the
+  bar's own drag does; `h.Ghost(gw.None, 0, 0)` clears it, and a point
+  off the drawing clears it too. On the drop, `h.Place(kind, clientX,
+  clientY)` adds the vertex under the point, as a drop from the bar
+  does: snapped, placed, in the container there that takes its kind,
+  and selected, as one undo step, reported to `Changed` and
+  `Selected`. It is refused outside the drawing, in view mode, while
+  held and during a gesture. Without the bar no edge kind is chosen, so
+  an edge drawn from a vertex's outline takes the first kind that joins
+  its ends; a host that picks the kind itself returns a `DeleteEdge` of
+  it from `Changed`, then an `AddEdge` of the kind it wants, both in
+  the edit's undo step.
 - **A host method must not panic.** On wasm a panic ends the program,
   and every editor in the page with it.
 - **`dom.Options`** take what `create`'s options do, in Go: `View`,
   `Grid`, `NoPatch`, `NoExpand`, `NoFullText`, `IDPrefix` (the
   renderer's own IDs; give each editor in a page its own),
   `DocIDPrefix`, `MaxFollow`, and `Context`, and, in Go alone,
-  `HostEvents` and `Dummies`, the layouter's budget of dummy vertices
-  per edge ([Go](go.md#layout)).
+  `HostEvents`, `NoPalette` and `Dummies`, the layouter's budget of
+  dummy vertices per edge ([Go](go.md#layout)).
 
 [`cmd/graphedwright-eventtree`](../cmd/graphedwright-eventtree) is an
 application built this way: an editor of event trees, with its own
@@ -389,7 +404,9 @@ restyle it with CSS or script it.
   in pixels, and the default stylesheet scales it down to its room
   when it is wider.
 - **Groups:** `g.containers`, `g.edges`, `g.vertices` and `g.overlay`,
-  drawn in that order. The overlay's `rect.handle` is the resize handle.
+  drawn in that order. The overlay's `rect.handle` is the resize handle,
+  and its `g.placing` the outline `Ghost` draws, its shape of the class
+  `ghost`.
 - **Around the drawing:** the host holds `.graphedwright-palette` in
   edit mode, `.graphedwright-drawing`, and `.graphedwright-zoom`, the
   zoom buttons, over the drawing's bottom right corner.

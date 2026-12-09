@@ -69,6 +69,12 @@ type Options struct {
 	HasHandle     bool
 	Hover         gw.VertexIndex // a vertex the overlay draws the cut texts of in full, in either mode
 	HasHover      bool
+	// Placing is a vertex kind the overlay outlines, in edit mode, as a
+	// vertex of it would be added: its shape at the size a new vertex of
+	// it takes, centred on PlacingAt.
+	Placing    gw.KindIndex
+	PlacingAt  gw.Point
+	HasPlacing bool
 	// NoFullText writes a cut text without its full text after it, for
 	// the stylesheet to show on hover; its title still holds it.
 	NoFullText bool
@@ -1308,6 +1314,9 @@ func (r *Renderer) overlay(d *gw.Document, opts Options, maxW float64) {
 		}
 		if opts.HasMarquee {
 			r.rect(`<rect class="marquee"`, opts.Marquee)
+		}
+		if opts.HasPlacing {
+			r.placing(d, opts.Placing, opts.PlacingAt)
 		}
 	}
 	// The hovered vertex's cut texts are drawn in full over everything,

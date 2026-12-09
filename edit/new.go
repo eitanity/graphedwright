@@ -64,6 +64,7 @@ func (e *Editor) renew(d *gw.Document, mode Mode, grid float64) {
 	clear(e.dropTo)
 	e.connFrom, e.connPort, e.connKind, e.edgeKind, e.connAt = gw.None, gw.None, gw.None, gw.None, gw.Point{}
 	e.sizeV, e.corner, e.item, e.typed = gw.None, gw.Point{}, 0, ""
+	e.placingKind, e.placingAt = gw.None, gw.Point{}
 	e.editV, e.editE, e.ctx = gw.None, gw.None, ContextRequest{Hit: background()}
 	e.changeV, e.changeE, e.atV, e.layout = e.changeV[:0], e.changeE[:0], e.atV[:0], false
 	clear(e.inV)

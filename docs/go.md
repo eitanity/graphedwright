@@ -214,7 +214,7 @@ patching a page in place.
 | `VertexNotes`, `EdgeNotes` | annotations by index: `{Text, Class, Weight}`, a figure under a vertex's label or at an edge's middle |
 | `CharWidth`, `FontSize` | the label metrics used to cut long labels, 7 and 12 by default |
 | `DefaultWeight` | the stroke width of an unweighted edge, 1.5 by default |
-| `Selection`, `Ghost`, `Marquee`, `Target` | the overlay's contents; an `edit.Editor` fills these with `Overlay(&opts)`, and is itself the `Selection`, which the renderer reads by position; `svg.Selected{V, E}` is one a caller holds |
+| `Selection`, `Ghost`, `Marquee`, `Target`, `Placing` | the overlay's contents (`Placing`, a vertex kind outlined at `PlacingAt` where it would be added); an `edit.Editor` fills these with `Overlay(&opts)`, and is itself the `Selection`, which the renderer reads by position; `svg.Selected{V, E}` is one a caller holds |
 | `Hover`, `HasHover` | a vertex whose cut texts the overlay draws in full, in either mode; the editor sets the one under the pointer when idle |
 | `NoFullText` | writes a cut text without its full text after it, which the stylesheet shows on hover; its title still holds it |
 | `IDPrefix` | goes before the renderer's own IDs, the title's and the arrowheads', for more than one drawing in a page |
@@ -344,6 +344,14 @@ ch, err = e.Handle(edit.Event{Kind: edit.Key, Key: "Delete"})
   `[` and `]` fold and unfold the one selected container. `Settle()`
   drops from the selection what a change the editor did not make
   deleted or folded away.
+- **A host's own palette:** `Place(kind, p)` adds a vertex of the kind
+  at a document point as a drop from the palette does: snapped, kept in
+  the view, placed, in the container there that takes it, selected
+  alone, as one undo step; refused in view mode, while held, during a
+  gesture and for a kind that is not a vertex kind. `ShowPlacing(kind,
+  p)` has the overlay outline the kind where `Place` would put it, and
+  `ShowPlacing(gw.None, p)` clears it; `Placing()` reads it, and
+  `Overlay` passes it to the renderer (`svg.Options.Placing`).
 - **Properties:** `Properties()` describes the one selected element for
   a panel, and `SetLabel` and `SetAttr` change it as commands.
 - **Mode:** `SetMode(edit.View)` turns editing off; edits are then
