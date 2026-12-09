@@ -69,15 +69,16 @@ const zoomFactor = 1.25
 // syncPalette makes the palette again when the mode or the kinds' names
 // have changed since it was made, and shows the edge kind chosen.
 func (h *Handle) syncPalette() {
-	if !h.palBuilt || h.palMode != h.ed.Mode() || !sameNames(h.palKinds, h.d.Kinds()) {
+	if !h.palBuilt || h.palMode != h.ed.Mode() || !samePalette(h.palKinds, h.d.Kinds()) {
 		h.buildPalette()
 	}
 	h.markChosen()
 }
 
-// sameNames reports whether two schemas' kinds have the same names in
-// the same order, all the palette shows of them.
-func sameNames(a, b *gw.Kinds) bool {
+// samePalette reports whether two schemas' kinds have the same names in
+// the same order, and the same left out of the palette, all the palette
+// shows of them.
+func samePalette(a, b *gw.Kinds) bool {
 	if a == b {
 		return true
 	}
@@ -86,13 +87,15 @@ func sameNames(a, b *gw.Kinds) bool {
 	}
 	// bound: the vertex kinds
 	for i := range a.VertexKinds() {
-		if a.Vertex(gw.KindIndex(i)).Name() != b.Vertex(gw.KindIndex(i)).Name() { //nolint:gosec // bounded by the kinds
+		x, y := a.Vertex(gw.KindIndex(i)), b.Vertex(gw.KindIndex(i)) //nolint:gosec // bounded by the kinds
+		if x.Name() != y.Name() || x.NoPalette() != y.NoPalette() {
 			return false
 		}
 	}
 	// bound: the edge kinds
 	for i := range a.EdgeKinds() {
-		if a.Edge(gw.KindIndex(i)).Name() != b.Edge(gw.KindIndex(i)).Name() { //nolint:gosec // bounded by the kinds
+		x, y := a.Edge(gw.KindIndex(i)), b.Edge(gw.KindIndex(i)) //nolint:gosec // bounded by the kinds
+		if x.Name() != y.Name() || x.NoPalette() != y.NoPalette() {
 			return false
 		}
 	}
@@ -112,13 +115,21 @@ func (h *Handle) buildPalette() {
 		return
 	}
 	kinds := h.d.Kinds()
+	// A kind only the host makes (NoPalette) has no button; edgeItems
+	// keeps its place, empty, so that it stays by kind.
 	// bound: the vertex kinds
 	for i := range kinds.VertexKinds() {
-		h.paletteButton(doc, kinds.Vertex(gw.KindIndex(i)).Name(), "vertex", i, false) //nolint:gosec // bounded by the kinds
+		if k := kinds.Vertex(gw.KindIndex(i)); !k.NoPalette() { //nolint:gosec // bounded by the kinds
+			h.paletteButton(doc, k.Name(), "vertex", i, false)
+		}
 	}
 	// bound: the edge kinds
 	for i := range kinds.EdgeKinds() {
-		h.edgeItems = append(h.edgeItems, h.paletteButton(doc, kinds.Edge(gw.KindIndex(i)).Name(), "edge", i, true)) //nolint:gosec // bounded by the kinds
+		b := js.Null()
+		if k := kinds.Edge(gw.KindIndex(i)); !k.NoPalette() { //nolint:gosec // bounded by the kinds
+			b = h.paletteButton(doc, k.Name(), "edge", i, true)
+		}
+		h.edgeItems = append(h.edgeItems, b)
 	}
 }
 
@@ -142,6 +153,9 @@ func (h *Handle) paletteButton(doc js.Value, name, class string, kind int, isEdg
 func (h *Handle) markChosen() {
 	chosen := h.ed.EdgeKind()
 	for i, b := range h.edgeItems {
+		if b.IsNull() {
+			continue
+		}
 		on := gw.KindIndex(i) == chosen //nolint:gosec // bounded by the schema
 		b.Get("classList").Call("toggle", "graphedwright-chosen", on)
 		b.Call("setAttribute", "aria-pressed", strconv.FormatBool(on))

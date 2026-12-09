@@ -379,7 +379,7 @@ In edit mode the drawing shows a palette of the schema's kinds above it.
 | resize | select one shape and drag the square on its bottom right corner; its top left corner stays, and its size snaps to the grid. A container keeps the size given as its least, growing past it to fit what it holds and shrinking back to it as shapes leave |
 | add a shape | drag a kind from the palette onto the drawing: its outline follows the pointer over the drawing, and the shape is added where it is let go. Let go off the drawing, or a click on the kind without a drag, adds nothing |
 | connect | drag from a port, or from the edge of a shape without ports (it shows a ring and a crosshair), to another shape |
-| choose a line kind | click an edge kind in the palette: new edges take it until it is clicked again; otherwise the first kind the two shapes allow is used |
+| choose a line kind | click an edge kind in the palette: new edges take it until it is clicked again; otherwise the first kind the two shapes allow is used, but for one the palette leaves out ([Schemas](schemas.md)) |
 | edit a label | double-click a shape, an edge or a container, or select one and press Enter, press F2 or just start typing; Enter or a click elsewhere keeps the text, Shift+Enter starts a new line, Escape drops it. A kind with an `EditAttr` edits that attribute instead, and a `NoText` kind is opened for the host's own editor with no input ([Schemas](schemas.md)) |
 | delete | Delete or Backspace |
 | nudge | the arrow keys, one grid step |

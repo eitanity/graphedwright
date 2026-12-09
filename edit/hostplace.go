@@ -14,7 +14,8 @@ var errNotVertexKind = errors.New("edit: not a vertex kind of the schema")
 // drop from the palette does: centred on the point snapped to the grid,
 // kept within the viewport, placed, put in the container there that
 // takes it, and selected alone, as one step for Undo. It is for a host
-// with a palette of its own. It is refused, changing nothing, in view
+// with a palette of its own, and takes any vertex kind, one the palette
+// leaves out (NoPalette) included. It is refused, changing nothing, in view
 // mode, while held, while a gesture is under way, and for a kind that is
 // not a vertex kind; a refusal of the document's is returned as Handle
 // returns it. It clears the outline ShowPlacing drew.

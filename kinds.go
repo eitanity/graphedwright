@@ -363,6 +363,10 @@ func (v VertexKindView) Note() bool { return v.k != nil && v.k.Note }
 // editor, with no input (see VertexKind).
 func (v VertexKindView) NoText() bool { return v.k != nil && v.k.NoText }
 
+// NoPalette reports whether only the host makes vertices of the kind:
+// the palette has no item for it (see VertexKind).
+func (v VertexKindView) NoPalette() bool { return v.k != nil && v.k.NoPalette }
+
 // Annotated reports whether the kind's vertices keep a line under the
 // label for an annotation, above their compartments (see VertexKind).
 func (v VertexKindView) Annotated() bool { return v.k != nil && v.k.Annotated }
@@ -496,6 +500,11 @@ func (e EdgeKindView) LabelFormat() string {
 // NoText reports whether the kind is not edited in place (see
 // EdgeKind).
 func (e EdgeKindView) NoText() bool { return e.k != nil && e.k.NoText }
+
+// NoPalette reports whether only the host makes edges of the kind: no
+// palette item chooses it, and an edge drawn with no kind chosen never
+// takes it (see EdgeKind).
+func (e EdgeKindView) NoPalette() bool { return e.k != nil && e.k.NoPalette }
 
 // EditAttr is the attribute the text input edits in place of the label.
 func (e EdgeKindView) EditAttr() string {

@@ -165,6 +165,10 @@ def check(out, native, example):
     if 'icon "evil": path 0: at byte 0' not in c["bad"].get("error", ""):
         raise SystemExit(f"icon refusal: {c['bad']}")
 
+    ho = out["hostOnly"]
+    if ho["registered"].get("ok") is not True or ho["load"].get("ok") is not True or ho["items"] != ["step", "next"] or ho["itemsOff"] != ["step", "copy", "joins", "next"] or ho["chosen"] != "true" or ho["drawn"] != 2 or ho["written"] != ["step", "copy", "joins"]:
+        raise SystemExit(f"kinds only the host makes: {ho}")
+
     a = out["actual"]
     one = lambda x: abs(x - 1) < 1e-6
     if a["load"].get("ok") is not True or not one(a["loaded"]) or not abs(a["zoomedIn"] - 2) < 1e-6 or not one(a["fitted"]):

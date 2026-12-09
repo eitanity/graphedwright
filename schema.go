@@ -103,6 +103,9 @@ type AttrSpec struct {
 // NoText kind is not edited in place: a double-click on one of its
 // vertices, or a key typed with one selected, selects it and opens it
 // for the host's own editor (see edit.Editor.Opened), with no input.
+// A NoPalette kind is one only the host makes: it is drawn, laid out,
+// edited and stored as any other, but the palette has no item for it,
+// and no palette press, drop or key makes one of it.
 // A note kind's vertices explain others: any container may hold one,
 // whatever its Contains lists, and an edge that joins one, an anchor, is
 // drawn straight between the two boxes and left out of the layout, which
@@ -132,6 +135,7 @@ type VertexKind struct {
 	Frameless    bool
 	Annotated    bool
 	NoText       bool
+	NoPalette    bool
 }
 
 // KeywordHeight is the least height of a vertex kind with a keyword,
@@ -146,7 +150,9 @@ const KeywordHeight = 32
 // drawn on every edge of the kind beside its label. A label format
 // builds the label drawn, EditAttr names the attribute the text input
 // edits, and NoText says the kind is not edited in place, as a vertex
-// kind's do.
+// kind's do. A NoPalette kind is one only the host makes, as a vertex
+// kind's: no palette item chooses it, and an edge the user draws with
+// no kind chosen never takes it.
 type EdgeKind struct {
 	Name        string
 	From, To    []KindIndex
@@ -162,6 +168,7 @@ type EdgeKind struct {
 	LabelFormat string
 	EditAttr    string
 	NoText      bool
+	NoPalette   bool
 }
 
 // Schema says what a document may contain. The editor's palette is the

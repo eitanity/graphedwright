@@ -267,13 +267,14 @@ func (e *Editor) joins(from, to gw.VertexIndex) bool {
 }
 
 // edgeKindFor is the first edge kind the schema allows between two
-// vertices' kinds, or None.
+// vertices' kinds that is not one only the host makes (NoPalette), or
+// None.
 func (e *Editor) edgeKindFor(from, to gw.VertexIndex) gw.KindIndex {
 	fk, tk := e.d.Vertex(from).Kind(), e.d.Vertex(to).Kind()
 	kinds := e.d.Kinds()
 	// bound: the edge kinds
 	for i := range kinds.EdgeKinds() {
-		if kinds.Edge(gw.KindIndex(i)).Allows(fk, tk) { //nolint:gosec // bounded by the kinds
+		if k := kinds.Edge(gw.KindIndex(i)); k.Allows(fk, tk) && !k.NoPalette() { //nolint:gosec // bounded by the kinds
 			return gw.KindIndex(i) //nolint:gosec // bounded by the kinds
 		}
 	}

@@ -230,13 +230,25 @@ func (e *Editor) editAttr() string {
 }
 
 // paletteStart begins placing a vertex kind from the palette, or for an
-// edge kind chooses it for the edges drawn from now on.
+// edge kind chooses it for the edges drawn from now on. A kind only the
+// host makes (NoPalette) is refused, and nothing begins.
 func (e *Editor) paletteStart(ev Event) error {
 	k := gesture.EvPaletteVertex
 	if ev.IsEdge {
 		k = gesture.EvPaletteEdge
 	}
+	if e.notInPalette(ev.Item, ev.IsEdge) {
+		return ErrNotInPalette
+	}
 	return e.fire(gesture.Event{Kind: k}, input{ev: ev})
+}
+
+// notInPalette reports whether the kind is one only the host makes.
+func (e *Editor) notInPalette(item gw.KindIndex, isEdge bool) bool {
+	if isEdge {
+		return e.d.Kinds().Edge(item).NoPalette()
+	}
+	return e.d.Kinds().Vertex(item).NoPalette()
 }
 
 // chooseEdge chooses an edge kind for new edges, or unchooses it when it

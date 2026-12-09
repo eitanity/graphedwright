@@ -141,8 +141,8 @@ commands.
 
 | Field | Meaning |
 |---|---|
-| `VertexKinds` | the vertex kinds, the palette's shapes in order; at least one |
-| `EdgeKinds` | the edge kinds, the palette's lines in order |
+| `VertexKinds` | the vertex kinds, the palette's shapes in order, but for those it leaves out (`NoPalette`); at least one |
+| `EdgeKinds` | the edge kinds, the palette's lines in order, but for those it leaves out |
 | `Acyclic` | an edge that would close a cycle is refused |
 | `Connected` | every vertex should be reachable from a root kind; a warning that `Document.Unreachable` reports, not a refusal |
 | `Shapes` | shapes the schema provides (below), which its vertex kinds name as `gw.Provided + i` |
@@ -169,6 +169,7 @@ commands.
 | `LabelFormat` | builds the label drawn from the label as set and the attributes ([Concepts](concepts.md#schemas)); empty draws the label as set |
 | `EditAttr` | an attribute of the kind that the label input edits in place of the label, for a kind whose `LabelFormat` draws it: a double-click, Enter or typing then edits that value, and the text done sets it as a `SetAttr`. Empty edits the label |
 | `NoText` | the kind is not edited in place, for one whose `LabelFormat` draws neither the label nor an attribute the input could edit: a double-click, or a key typed with a vertex selected, selects it alone and opens it for the host's own editor (`edit.Editor.Opened`, `dom.Host.Opened`, the object's `"open"` callback), with no input and no command |
+| `NoPalette` | a kind only the host makes, such as a template's instance it adds from its model: its vertices are drawn, laid out, edited and stored as any other's, but the palette has no item for it, and a palette press on it is refused (`edit.ErrNotInPalette`). The host makes one by command, or by `Place` from a palette of its own |
 | `Note` | the kind's vertices are notes, which explain others ([Concepts](concepts.md#notes)): any container holds one, whatever its `Contains` lists, and an edge joining one is an anchor. A note kind is not a container |
 
 ### `ShapeDef`
@@ -306,6 +307,7 @@ shape's are, naming the icon.
 | `LabelFormat` | builds the label drawn, as a vertex kind's does |
 | `EditAttr` | the attribute the label input edits, as a vertex kind's does |
 | `NoText` | the kind is not edited in place, as a vertex kind's |
+| `NoPalette` | a kind only the host makes, as a vertex kind's: no palette item chooses it, and an edge drawn with no kind chosen takes the first kind that joins its ends and is not one of these, or none |
 
 ### `AttrSpec`
 

@@ -405,6 +405,39 @@ async function main() {
   large.badWay = graphedwright.focus(hlg, 1, "sideways");
   graphedwright.destroy(hlg);
   out.large = large;
+  // Kinds only the host makes: the palette offers the others alone, an
+  // edge kind's button after one left out is still marked when chosen,
+  // and a document holding the left-out kinds reads, draws and writes.
+  const hostOnly = {};
+  hostOnly.registered = graphedwright.registerSchema("host-only", {
+    vertexKinds: [{ name: "step", shape: "rect", w: 80, h: 40 }, { name: "copy", shape: "round", w: 80, h: 40, noPalette: true }],
+    edgeKinds: [{ name: "joins", arrow: true, noPalette: true }, { name: "next", arrow: true }],
+  });
+  const hoEl = document.createElement("div");
+  hoEl.style.cssText = "width:600px;height:300px";
+  document.body.appendChild(hoEl);
+  const hh2 = graphedwright.create(hoEl, { schema: "host-only", mode: "edit" }).ok;
+  const hoDoc = { schema: "host-only", vertices: [{ id: "a", kind: "step", label: "a", x: 100, y: 100, placed: true }, { id: "c", kind: "copy", label: "c", x: 300, y: 100, placed: true }], edges: [{ id: "j", kind: "joins", from: "a", to: "c" }] };
+  hostOnly.load = graphedwright.load(hh2, hoDoc);
+  hostOnly.items = Array.from(hoEl.querySelectorAll(".graphedwright-palette .graphedwright-item")).map((b) => b.textContent);
+  const next = hoEl.querySelector(".graphedwright-palette .graphedwright-edge");
+  next.dispatchEvent(new PointerEvent("pointerdown", { pointerId: 60, bubbles: true }));
+  window.dispatchEvent(new PointerEvent("pointerup", { pointerId: 60, bubbles: true }));
+  hostOnly.chosen = next.getAttribute("aria-pressed");
+  hostOnly.drawn = hoEl.querySelectorAll("svg g.vertex.kind-copy").length + hoEl.querySelectorAll("svg g.edge.kind-joins").length;
+  const written = graphedwright.export(hh2).ok || {};
+  hostOnly.written = (written.vertices || []).map((v) => v.kind).concat((written.edges || []).map((e) => e.kind));
+  graphedwright.destroy(hh2);
+  // Control: the same kinds unmarked are all offered.
+  graphedwright.registerSchema("host-only-off", {
+    vertexKinds: [{ name: "step", shape: "rect", w: 80, h: 40 }, { name: "copy", shape: "round", w: 80, h: 40 }],
+    edgeKinds: [{ name: "joins", arrow: true }, { name: "next", arrow: true }],
+  });
+  const hh3 = graphedwright.create(hoEl, { schema: "host-only-off", mode: "edit" }).ok;
+  hostOnly.itemsOff = Array.from(hoEl.querySelectorAll(".graphedwright-palette .graphedwright-item")).map((b) => b.textContent);
+  graphedwright.destroy(hh3);
+  hoEl.remove();
+  out.hostOnly = hostOnly;
   // A small drawing is shown at its size, never scaled up to fill its
   // element, on load and on fit; zooming in still goes past a unit to a
   // pixel; a drawing wider than its element is scaled down to it.

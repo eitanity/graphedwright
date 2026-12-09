@@ -350,8 +350,9 @@ ch, err = e.Handle(edit.Event{Kind: edit.Key, Key: "Delete"})
   `[` and `]` fold and unfold the one selected container. `Settle()`
   drops from the selection what a change the editor did not make
   deleted or folded away.
-- **A host's own palette:** `Place(kind, p)` adds a vertex of the kind
-  at a document point as a drop from the palette does: snapped, kept in
+- **A host's own palette:** `Place(kind, p)` adds a vertex of any
+  kind, one the palette leaves out (`NoPalette`) included, at a
+  document point as a drop from the palette does: snapped, kept in
   the view, placed, in the container there that takes it, selected
   alone, as one undo step; refused in view mode, while held, during a
   gesture and for a kind that is not a vertex kind. `ShowPlacing(kind,

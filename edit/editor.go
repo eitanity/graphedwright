@@ -113,6 +113,10 @@ var ErrHeld = errors.New("the editor is held while the host finishes its work: t
 // ErrNoEdgeKind is the refusal of a connection no edge kind allows.
 var ErrNoEdgeKind = errors.New("no edge kind joins these vertices")
 
+// ErrNotInPalette refuses a palette item of a kind only the host makes
+// (NoPalette).
+var ErrNotInPalette = errors.New("the kind is made by the host alone, not from the palette")
+
 // errInvalid is the gesture machine's refusal of an input it cannot hold,
 // such as a hit kind the editor does not know.
 var errInvalid = errors.New("edit: the editor refused an impossible input")

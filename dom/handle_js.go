@@ -131,7 +131,7 @@ type Handle struct {
 	drawEl    js.Value // the element the SVG lives in
 	palette   js.Value
 	zoom      js.Value   // the zoom buttons' bar
-	edgeItems []js.Value // the palette's edge kind buttons, by kind
+	edgeItems []js.Value // the palette's edge kind buttons, by kind; null for a kind with none
 	palBuilt  bool       // the palette was made, for palMode and palKinds
 	palMode   edit.Mode  // the mode the palette was made for
 	palKinds  *gw.Kinds  // the kinds it was made for, by name
