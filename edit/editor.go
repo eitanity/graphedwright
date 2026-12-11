@@ -181,6 +181,11 @@ type Editor struct {
 	focused   bool
 	focusN    int  // the vertex slots when the focus was taken or last drawn: those after are in it
 	focusHide bool // what is out of the focus is not drawn
+
+	// src and out are the text being edited, copied from the document,
+	// and the text an edit makes of it, without or given back its
+	// icons: each of the document's LabelBytes.
+	src, out []byte
 }
 
 // errNotLive refuses a reveal or a selection of an element that is not

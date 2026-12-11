@@ -294,7 +294,9 @@ d.Apply(gw.Command{Op: gw.SetAttr, Vertex: v, Key: "values", Value: "{:pert}dura
 - **Editing:** the label input shows the text without the tokens that
   start its lines. Done, each line gets back the token it started
   with, unless it was typed with one of its own, so a label left as it
-  was keeps its icons; a line added has none.
+  was keeps its icons; a line added has none. A text that would pass
+  the label limit (`Caps.LabelBytes`) once its tokens are back is
+  refused, and the label kept.
 
 A schema has at most 64 icons. Their paths are parsed and refused as a
 shape's are, naming the icon.

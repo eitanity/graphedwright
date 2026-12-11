@@ -19,6 +19,7 @@ func New(d *gw.Document, mode Mode, grid float64) *Editor {
 		changeV: make([]gw.VertexIndex, 0, caps.Vertices), changeE: make([]gw.EdgeIndex, 0, caps.Edges),
 		inV: make([]bool, caps.Vertices), inE: make([]bool, caps.Edges), atV: make([]gw.EdgeIndex, 0, caps.Edges),
 		focus: make([]bool, caps.Vertices), focusFrom: make([]gw.VertexIndex, 0, caps.Vertices),
+		src: make([]byte, 0, caps.LabelBytes), out: make([]byte, 0, caps.LabelBytes),
 	}
 	e.renew(d, mode, grid)
 	return e
@@ -26,7 +27,8 @@ func New(d *gw.Document, mode Mode, grid float64) *Editor {
 
 // Reset makes the editor the one New would make for the document, the
 // mode and the grid, in the arrays it already has, so that a host that
-// shows one document after another allocates nothing for each: the
+// shows one document after another allocates nothing for each, unless
+// its labels may be longer than the last's: the
 // selection, the gesture under way, the hover, the edge kind chosen, a
 // hold and the cut texts' expansion all go back to New's. A gesture
 // under way ends where it is, a drag's vertices not returned, since the
@@ -54,6 +56,10 @@ func (e *Editor) renew(d *gw.Document, mode Mode, grid float64) {
 	}
 	e.dragV = e.dragV[:0]
 	e.d = d
+	if n := d.Caps().LabelBytes; cap(e.src) < n {
+		// A document whose labels may be longer than the last's.
+		e.src, e.out = make([]byte, 0, n), make([]byte, 0, n)
+	}
 	e.Release()
 	e.SetMode(mode)
 	e.grid, e.elemW, e.elemH = grid, 0, 0

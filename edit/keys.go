@@ -209,9 +209,16 @@ func (e *Editor) startText(k gesture.EventKind, key string) {
 }
 
 // commitText sets the label of the element being edited to the host's
-// final text, or the attribute its kind edits in place of the label.
+// final text, or the attribute its kind edits in place of the label,
+// each line given back the icon its source started it with.
 func (e *Editor) commitText(text string) error {
-	text = withIcons(e.editSource(), text)
+	out, icons, err := e.commitSource(text)
+	if err != nil {
+		return err
+	}
+	if icons {
+		text = commandText(out)
+	}
 	if key := e.editAttr(); key != "" {
 		return e.apply(gw.Command{Op: gw.SetAttr, Vertex: e.editV, Edge: e.editE, Key: key, Value: text})
 	}

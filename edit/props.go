@@ -160,20 +160,6 @@ func (e *Editor) EditText() string {
 	if e.g.Activity() != EditingText {
 		return ""
 	}
-	return withoutIcons(e.editSource())
-}
-
-// editSource is the text of the element being edited as it stands: its
-// label, or the attribute edited in its place.
-func (e *Editor) editSource() string {
-	if key := e.editAttr(); key != "" {
-		if e.editV != gw.None {
-			return e.d.Vertex(e.editV).Attrs().Value(key)
-		}
-		return e.d.Edge(e.editE).Attrs().Value(key)
-	}
-	if e.editV != gw.None {
-		return e.d.Vertex(e.editV).Label()
-	}
-	return e.d.Edge(e.editE).Label()
+	e.out = withoutIcons(e.out, e.copySource())
+	return string(e.out)
 }
