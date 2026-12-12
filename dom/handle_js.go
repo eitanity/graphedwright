@@ -57,6 +57,18 @@ type Host interface {
 	// so that the host can move the focus to its own editor of it. It
 	// is called once the selection is drawn and reported.
 	Opened(v gw.VertexIndex, e gw.EdgeIndex)
+	// Gesture reports that the editor's gesture began, active, or
+	// ended: once when its State leaves edit.Idle, and once when it
+	// comes back, whatever ended it, the pointer let go or cancelled,
+	// Escape, a blur, a context request, Hold, SetMode, Load, Reload or
+	// Destroy. A press that has not yet moved, a pan, a palette item
+	// being placed and label editing are gestures; going from one
+	// straight to another calls nothing. Gesture(true) comes before the
+	// event's other calls; Gesture(false) before its last Changed and
+	// Selected, so the editor is idle for them and a follow-up returned
+	// from that Changed is applied. Destroy calls it, if a gesture was
+	// under way, before the editor leaves the page.
+	Gesture(active bool)
 }
 
 // NoHost hears nothing. A host embeds it to implement only the methods
@@ -80,6 +92,9 @@ func (NoHost) Context(edit.ContextRequest, gw.Point) {}
 
 // Opened does nothing.
 func (NoHost) Opened(gw.VertexIndex, gw.EdgeIndex) {}
+
+// Gesture does nothing.
+func (NoHost) Gesture(bool) {}
 
 // DefaultMaxFollow is the most follow-up commands Changed may ask for in
 // one event when Options.MaxFollow is 0.
@@ -163,6 +178,7 @@ type Handle struct {
 	ptr       pointers    // the pointer that drives the editor
 	hovering  bool        // the element hears hovers: no pointer is down in it
 	inHost    bool        // a Host method is running
+	gesturing bool        // the host was last told a gesture is under way
 	wasLocked bool        // the document was locked before it
 	redraw    bool        // a Host method annotated: redraw once the change is reported
 	destroyed bool
@@ -314,6 +330,7 @@ func (h *Handle) load(d *gw.Document, keep bool) error {
 		h.fitView()
 	}
 	h.renderAll()
+	h.gesture()
 	return nil
 }
 
@@ -355,6 +372,7 @@ func (h *Handle) SetMode(m edit.Mode) error {
 	}
 	h.ed.SetMode(m)
 	h.renderAll()
+	h.gesture()
 	return nil
 }
 
@@ -496,6 +514,7 @@ func (h *Handle) Destroy() error {
 	if err := h.refuse(); err != nil {
 		return err
 	}
+	h.endGesture()
 	h.unmount()
 	h.destroyed = true
 	return nil
@@ -520,10 +539,11 @@ func (h *Handle) handle(e edit.Event) {
 // rather than a call back in. A reaction that cannot be completed is
 // taken back with the edit, and after returns why.
 func (h *Handle) after(ch gw.Change, err error) error {
+	h.draw(ch)
+	h.gesture()
 	if err != nil {
 		h.refused(err)
 	}
-	h.draw(ch)
 	var back error
 	// bound: maxFollow follow-ups, and one more to refuse
 	for i := 0; i <= h.maxFollow; i++ {

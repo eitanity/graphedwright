@@ -629,6 +629,9 @@ func (j *jsHost) EditingLabel(v gw.VertexIndex, e gw.EdgeIndex, text string) {
 	j.emit(cbEditLabel, arg)
 }
 
+// Gesture tells the page nothing: the object has no callback for it.
+func (j *jsHost) Gesture(bool) {}
+
 // Opened passes the element opened to the page's "open" callback:
 // {target, id}, the target "vertex" or "edge".
 func (j *jsHost) Opened(v gw.VertexIndex, e gw.EdgeIndex) {

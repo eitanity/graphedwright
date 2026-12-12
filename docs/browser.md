@@ -301,11 +301,23 @@ func main() {
   to `Refused`, and nothing opens. The editor's own is
   `Editor.EditLabel`.
 - **The host** implements `dom.Host`: `Changed`, `Selected`,
-  `Refused`, `EditingLabel`, `Context` and `Opened`, which hears an
-  element of a `NoText` kind double-clicked or typed at. It embeds `dom.NoHost` to
+  `Refused`, `EditingLabel`, `Context`, `Opened`, which hears an
+  element of a `NoText` kind double-clicked or typed at, and `Gesture`,
+  which hears the editor's gesture begin and end. It embeds `dom.NoHost` to
   leave out the ones it doesn't need. Each method runs after the change
   it reports is drawn. The selection `Selected` is given is a copy,
   valid only for the call.
+- **Holding the page during a gesture:** `Gesture(true)` comes once
+  when the editor's `State` leaves `edit.Idle`, and `Gesture(false)`
+  once when it comes back, however the gesture ended: the pointer let
+  go or cancelled, Escape, a blur, a context request, `Hold`,
+  `SetMode`, `Load`, `Reload` or `Destroy`. A press that has not
+  moved, a pan, a palette item carried and label editing are gestures;
+  a click on an edge, a hover, a wheel zoom and `Undo` are not. The
+  true comes before the event's other calls; the false before its
+  last `Changed` and `Selected`, so a follow-up from that `Changed` is
+  applied. A host holds the rest of its page between the two, with no
+  need to poll the editor.
 - **The binding makes its JavaScript functions once:** the object's at
   `Install`, and one listener per event the first time a handle is
   mounted, shared by every handle in the page and routed by where the

@@ -125,3 +125,8 @@ host, rather than within `.graphedwright-drawing`, also finds a
 glyph's. A page with a stylesheet of its own gives
 `.graphedwright-palette` its `order: -1`, or the palette shows below
 the drawing ([Browser](browser.md)).
+
+`dom.Host` has a new method, `Gesture(active bool)`, called when the
+editor's gesture begins and ends ([Browser](browser.md#a-host-written-in-go)).
+A host that embeds `dom.NoHost` builds as it did; one that does not
+adds the method.

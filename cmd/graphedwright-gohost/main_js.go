@@ -226,6 +226,7 @@ func run(page js.Value, r *report) {
 	noText(page, r)
 	ownPalette(page, r)
 	titles(page, r)
+	gestures(page, r)
 }
 
 // chains checks follow-ups that cannot be completed: past the bound, or
@@ -289,7 +290,7 @@ func contexts(page js.Value, r *report) {
 		t.h = h
 		b := d.VertexByID("b")
 		x, y := centre(el, "b")
-		ev := js.Global().Get("MouseEvent").New("contextmenu", obj(map[string]any{clientX: x, clientY: y, buttonField: 2, bubbles: true, "cancelable": true}))
+		ev := js.Global().Get("MouseEvent").New("contextmenu", obj(map[string]any{clientX: x, clientY: y, buttonField: 2, bubbles: true, cancelable: true}))
 		el.Call("querySelector", "#b").Call("dispatchEvent", ev)
 		prevented := ev.Get("defaultPrevented").Bool()
 		if !takes {
@@ -479,7 +480,7 @@ func drag(el js.Value, id string, dx float64) {
 
 // pointerAt is a pointer event of the main button, held, at the point.
 func pointerAt(kind string, x, y float64, id int) js.Value {
-	return js.Global().Get("PointerEvent").New(kind, obj(map[string]any{clientX: x, clientY: y, "pointerId": id, buttonField: 0, "buttons": 1, "isPrimary": true, bubbles: true}))
+	return pointerWith(kind, x, y, id, nil)
 }
 
 // The fields of an event's init: bubbles sends it up the tree, key is
@@ -490,6 +491,7 @@ const (
 	buttonField = "button"
 	clientX     = "clientX"
 	clientY     = "clientY"
+	cancelable  = "cancelable"
 )
 
 // boxKind is the basic schema's box, and the label of one added.
