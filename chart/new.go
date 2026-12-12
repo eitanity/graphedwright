@@ -24,5 +24,7 @@ func New(caps Caps) (*Renderer, error) {
 		order: make([]int32, caps.Rows),
 		keys:  make([]float64, caps.Rows),
 		num:   make([]byte, 0, numRoom),
+		prev:  make([]byte, 0, numRoom),
+		boxes: make([]box, 0, caps.Series),
 	}, nil
 }

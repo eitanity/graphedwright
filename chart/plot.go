@@ -57,9 +57,11 @@ const (
 	pointR     = 4
 )
 
-// plotFrame is where a plot is drawn: its scales and the area's edges.
+// plotFrame is where a plot is drawn: its scales, the formats of their
+// ticks and the area's edges.
 type plotFrame struct {
 	x, y        scale
+	xf, yf      Format
 	top, bottom float64 // the area's top and bottom
 }
 
@@ -218,7 +220,7 @@ func (r *Renderer) plotFrame(p *Plot) (plotFrame, error) {
 		}
 	}
 	for _, m := range p.Marks {
-		if (!xlog || m.X > 0) && (!ylog || m.Y > 0) {
+		if markKept(p, &m) {
 			xs.add(m.X, xlog)
 			ys.add(m.Y, ylog)
 		}
@@ -236,13 +238,14 @@ func (r *Renderer) frame(xa, ya *Axis, xs, ys valueRange, legend bool) plotFrame
 	if legend {
 		f.top += legendRoom
 	}
-	left := float64(width(r.tickChars(ya, &f.y)) + 10)
+	f.xf, f.yf = r.tickFormat(xa, &f.x), r.tickFormat(ya, &f.y)
+	left := float64(width(r.tickChars(f.yf, &f.y)) + 10)
 	if ya.Label != "" {
 		left += 16
 	}
 	// The last tick's label is centred on the right edge, so as much
 	// room is kept past it as half its width.
-	last := float64(width(r.valueWidth(f.x.tick(f.x.ticks()-1), xa.Format))/2) + 2
+	last := float64(width(r.valueWidth(f.x.tick(f.x.ticks()-1), f.xf))/2) + 2
 	f.x.a, f.x.b = left, Width-max(plotRight, last)
 	f.y.a, f.y.b = f.bottom, f.top
 	return f
@@ -261,10 +264,10 @@ func axisScale(a *Axis, v valueRange) scale {
 }
 
 // tickChars is the widest of an axis's tick labels, in characters.
-func (r *Renderer) tickChars(a *Axis, s *scale) int {
+func (r *Renderer) tickChars(f Format, s *scale) int {
 	n := 0
 	for k := range s.ticks() {
-		n = max(n, r.valueWidth(s.tick(k), a.Format))
+		n = max(n, r.valueWidth(s.tick(k), f))
 	}
 	return n
 }
@@ -286,12 +289,12 @@ func (r *Renderer) axes(xa, ya *Axis, f *plotFrame) {
 	r.line("axis y", f.x.a, f.top, f.x.a, f.bottom)
 	for k := range f.x.ticks() {
 		r.textOpen(f.x.at(f.x.tick(k)), f.bottom+tickDrop, "middle", "tick x")
-		r.value(f.x.tick(k), xa.Format)
+		r.value(f.x.tick(k), f.xf)
 		r.textClose()
 	}
 	for k := range f.y.ticks() {
 		r.textOpen(f.x.a-6, f.y.at(f.y.tick(k))+4, "end", "tick y")
-		r.value(f.y.tick(k), ya.Format)
+		r.value(f.y.tick(k), f.yf)
 		r.textClose()
 	}
 	if xa.Label != "" {
@@ -410,19 +413,26 @@ func (r *Renderer) pointTitle(p *Plot, s *Series, i int) {
 	}
 }
 
-// plotMarks writes the marks: a dot, its label beside it and its title.
+// plotMarks writes the marks: a dot, its label beside it, clear of the
+// series and the other labels where it can be (placeLabel), and its
+// title.
 func (r *Renderer) plotMarks(p *Plot, f *plotFrame) {
 	if len(p.Marks) == 0 {
 		return
 	}
 	o := r.o
 	o.Str(`<g class="marks">`)
+	r.boxes = r.boxes[:0]
 	for i := range p.Marks {
 		m := &p.Marks[i]
-		if p.X.Scale == Log && m.X <= 0 || p.Y.Scale == Log && m.Y <= 0 {
+		if !markKept(p, m) {
 			continue
 		}
 		cx, cy := f.x.at(m.X), f.y.at(m.Y)
+		at, b, leader := r.placeLabel(p, f, cx, cy, min(runes(m.Label), markChars))
+		if leader {
+			r.line("mark-leader", cx, cy, min(max(cx, b.x0), b.x1), min(max(cy, b.y0), b.y1))
+		}
 		o.Str(`<circle class="mark"`)
 		o.NumAttr("cx", cx)
 		o.NumAttr("cy", cy)
@@ -435,7 +445,16 @@ func (r *Renderer) plotMarks(p *Plot, f *plotFrame) {
 		r.value(m.Y, p.Y.Format)
 		r.titleClose()
 		o.Str("</circle>")
-		r.label(cx-8, cy+14, "end", "mark-label", m.Label, 24)
+		anchor := "start"
+		if at.end {
+			anchor = "end"
+		}
+		r.label(float64(cx+at.dx), float64(cy+at.dy), anchor, "mark-label", m.Label, markChars)
+		// The marks with the series are within the capacity the boxes
+		// were made for (checkPlot).
+		n := len(r.boxes)
+		r.boxes = r.boxes[:n+1]
+		r.boxes[n] = b
 	}
 	o.Str("</g>")
 }

@@ -1,6 +1,9 @@
 package chart
 
-import "math"
+import (
+	"bytes"
+	"math"
+)
 
 // Scale is how an axis spaces its values.
 type Scale uint8
@@ -13,7 +16,10 @@ const (
 
 // Axis is one of a plot's axes: its label, its scale, the format of its
 // ticks and values, and its range, found from the values when Min and
-// Max are both 0. On a log scale the range runs out to whole decades.
+// Max are both 0. On a linear scale a range found runs out to the ticks
+// either side; on a log scale it ends at the least and the greatest
+// value, and a single value takes the decade that holds it. A range
+// fixed is used as given.
 type Axis struct {
 	Label  string
 	Scale  Scale
@@ -52,12 +58,25 @@ func log10(x float64) float64 {
 // scale maps an axis's values onto the chart, from a at its least to b
 // at its greatest, and lists its ticks.
 type scale struct {
-	log    bool
-	lo, hi float64 // the range: values, or on a log scale the decades
-	a, b   float64 // where lo and hi are drawn
-	step   float64 // the linear ticks' step
-	first  float64 // the least linear tick
+	log     bool
+	spacing uint8   // how the ticks are spaced
+	lo, hi  float64 // the range: values, or on a log scale their logs
+	a, b    float64 // where lo and hi are drawn
+	step    float64 // the step of stepTicks
+	first   float64 // the least tick: a value for stepTicks, the power for powerTicks, the place in oneTwoFive's order
+	n       int     // a log scale's ticks
 }
+
+// How a scale's ticks are spaced.
+const (
+	stepTicks  uint8 = iota // from first by step: a linear scale's, and a short log scale's
+	powerTicks              // the powers of ten
+	oneTwoFive              // 1, 2 and 5 times the powers of ten
+)
+
+// tickTol is how far, relatively, a tick may lie past a log scale's
+// end, for the rounding of the values that make it.
+const tickTol = 1e-9
 
 // linearScale is a linear scale over lo to hi, out to the ticks either
 // side unless fixed.
@@ -76,17 +95,72 @@ func linearScale(lo, hi float64, fixed bool) scale {
 	return scale{lo: lo, hi: hi, step: step, first: float64(math.Ceil(lo/step) * step)}
 }
 
-// logScale is a log scale over the decades that hold lo to hi, both
-// above 0.
+// logScale is a log scale from lo to hi, both above 0, ending at them;
+// a single value, or a range too narrow for its logs to differ, takes
+// the decade that holds it.
 func logScale(lo, hi float64) scale {
-	e0, e1 := exponent(lo), exponent(hi)
-	if pow10(e1) < hi {
-		e1++
+	lo, hi = min(max(lo, MinLog), MaxValue), min(max(hi, MinLog), MaxValue)
+	s := scale{log: true, lo: logOf(lo), hi: logOf(hi)}
+	if !(s.hi-s.lo >= tickTol) {
+		e := exponent(lo)
+		lo, hi = pow10(e), pow10(e+1)
+		s.lo, s.hi = float64(e), float64(e+1)
 	}
-	if e1 <= e0 {
-		e1 = e0 + 1
+	s.logTicks(lo, hi)
+	return s
+}
+
+// logOf is the log of v, a whole number when it is one but for the
+// rounding of log10, so that a range from a power of ten is drawn from
+// exactly there.
+func logOf(v float64) float64 {
+	l := log10(v)
+	if w := math.Round(l); math.Abs(l-w) < tickTol {
+		return w
 	}
-	return scale{log: true, lo: float64(e0), hi: float64(e1)}
+	return l
+}
+
+// logTicks finds the ticks of a log scale from lo to hi, inside it: the
+// powers of ten, when there are 3 or more; else 1, 2 and 5 times them,
+// when there are 2 or more; else a linear scale's steps.
+func (s *scale) logTicks(lo, hi float64) {
+	tlo, thi := float64(lo*(1-tickTol)), float64(hi*(1+tickTol))
+	e0, e1 := exponent(tlo), exponent(thi)
+	if pow10(e0) < tlo {
+		e0++
+	}
+	if n := e1 - e0 + 1; n >= 3 {
+		s.spacing, s.first, s.n = powerTicks, float64(e0), n
+		return
+	}
+	n, first := 0, 0
+	// bound: three multiples in each of the three decades or fewer the
+	// range touches
+	for j := 3 * (exponent(tlo) - minDecade); j < 3*(e1-minDecade+1); j++ {
+		if v := oneTwoFiveAt(j); v >= tlo && v <= thi {
+			if n == 0 {
+				first = j
+			}
+			n++
+		}
+	}
+	if n >= 2 {
+		s.spacing, s.first, s.n = oneTwoFive, float64(first), n
+		return
+	}
+	s.spacing, s.step = stepTicks, niceStep((hi-lo)/5)
+	s.first = float64(math.Ceil(lo/s.step-tickTol) * s.step)
+	s.n = min(int(math.Floor((hi-s.first)/s.step+tickTol))+1, maxTicks)
+	if s.n < 1 {
+		s.first, s.n = lo, 1
+	}
+}
+
+// oneTwoFiveAt is the j-th of 1, 2 and 5 times each power of ten in
+// order, from 10^minDecade.
+func oneTwoFiveAt(j int) float64 {
+	return float64([...]float64{1, 2, 5}[j%3] * pow10(j/3+minDecade))
 }
 
 // niceStep is the least of 1, 2 and 5 times a power of ten that is at
@@ -114,10 +188,10 @@ func (s *scale) at(v float64) float64 {
 	return s.a + float64((s.b-s.a)*float64((t-s.lo)/(s.hi-s.lo)))
 }
 
-// ticks is how many ticks the scale has: its decades, or its steps.
+// ticks is how many ticks the scale has.
 func (s *scale) ticks() int {
 	if s.log {
-		return int(s.hi-s.lo) + 1
+		return s.n
 	}
 	return min(int(math.Floor((s.hi-s.first)/s.step+1e-9))+1, maxTicks)
 }
@@ -127,10 +201,62 @@ const maxTicks = 64
 
 // tick is the value of tick k.
 func (s *scale) tick(k int) float64 {
-	if s.log {
-		return pow10(int(s.lo) + k)
+	switch s.spacing {
+	case powerTicks:
+		return pow10(int(s.first) + k)
+	case oneTwoFive:
+		return oneTwoFiveAt(int(s.first) + k)
 	}
 	return s.first + float64(float64(k)*s.step)
+}
+
+// tickFormat is the format an axis's ticks are written in: the axis's,
+// or on a log scale with as many more digits as it takes for no two
+// ticks to read the same, up to 15.
+func (r *Renderer) tickFormat(a *Axis, s *scale) Format {
+	f := a.Format
+	if !s.log {
+		return f
+	}
+	// bound: 15 digits
+	for digitsOf(f) < 15 && !r.distinct(s, f) {
+		f.Digits = digitsOf(f) + 1
+	}
+	return f
+}
+
+// digitsOf is the digits format f writes to.
+func digitsOf(f Format) int {
+	switch {
+	case (f.Style == Percent || f.Style == Compact) && f.Digits < 1:
+		return 2
+	case f.Digits < 0:
+		return 0
+	}
+	return min(f.Digits, 15)
+}
+
+// distinct reports whether no two of the scale's ticks read the same in
+// format f. The ticks are in order, so two that do are next to each
+// other.
+func (r *Renderer) distinct(s *scale, f Format) bool {
+	r.keep(r.format(s.tick(0), f))
+	// bound: the ticks, maxTicks or the table's 61 powers
+	for k := 1; k < s.ticks(); k++ {
+		b := r.format(s.tick(k), f)
+		if bytes.Equal(b, r.prev) {
+			return false
+		}
+		r.keep(b)
+	}
+	return true
+}
+
+// keep copies a value formatted into prev, within the room it keeps
+// (numRoom), which a value formatted never fills.
+func (r *Renderer) keep(b []byte) {
+	r.prev = r.prev[:len(b)]
+	copy(r.prev, b)
 }
 
 // span is how far the drawn range runs, from a to b.

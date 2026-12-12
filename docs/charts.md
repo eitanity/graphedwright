@@ -47,6 +47,32 @@ A plot covers several familiar charts:
 
 On a log axis a value of 0 or less is left out, with its point.
 
+**Where an axis ends.** A linear axis whose range is found from the
+values runs out to the ticks either side. A log axis ends at the least
+and the greatest value drawn, bands and marks included, with nothing
+added, so the data fill the plot: a curve from 0.04% to 100% is drawn
+from 0.04%, not from 0.01%. A single value takes the decade that holds
+it. A range you fix with `Min` and `Max` is used as given, on either
+scale. A log axis's ticks lie inside its range, and need not fall at
+its ends:
+
+- the powers of ten, when there are three or more;
+- otherwise 1, 2 and 5 times each power, when there are two or more;
+- otherwise the steps of a linear axis, so 0.2 to 0.3 has ticks at
+  0.2, 0.22, … 0.3, still spaced as on a log scale.
+
+No two ticks of a log axis read the same. A `Format` with too few
+digits for them is given more, for the ticks alone.
+
+**Where a mark's label goes.** It goes in the first of four places
+whose box crosses no series line, dot, mark or label already placed,
+and stays inside the plot: below left (the first choice), above right,
+above left, then below right. A band or a grid line may be crossed.
+The box uses the estimated width of the label's text. When none of
+the four is clear, the label goes to the nearest clear place further
+out, and a thin line (class `mark-leader`) joins it to its mark. If
+there is none, the label stays below left.
+
 ## Formats
 
 A `Format` says how values are written, in the ticks, the labels, the

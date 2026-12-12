@@ -36,6 +36,7 @@ chart/draw.go
 chart/format.go
 chart/heat.go
 chart/histogram.go
+chart/marks.go
 chart/plot.go
 chart/scale.go
 chart/table.go

@@ -53,6 +53,8 @@ type Renderer struct {
 	order []int32   // the rows in the order drawn
 	keys  []float64 // what the rows are ordered by
 	num   []byte    // a value formatted, to measure and to write
+	prev  []byte    // the tick before, formatted, to compare
+	boxes []box     // the mark labels placed so far
 }
 
 // Caps are the renderer's capacities.

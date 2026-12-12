@@ -520,7 +520,7 @@ func TestSameAgain(t *testing.T) {
 
 // TestStylesheet: the stylesheet styles the classes the charts carry.
 func TestStylesheet(t *testing.T) {
-	for _, c := range []string{".gw-chart", ".s1", ".s2", ".band", ".line", ".ramp-6", ".on-dark", ".low", ".high", ".hit", ".gw-chart-table"} {
+	for _, c := range []string{".gw-chart", ".s1", ".s2", ".band", ".line", ".ramp-6", ".on-dark", ".low", ".high", ".hit", ".mark-leader", ".gw-chart-table"} {
 		if !strings.Contains(chart.Stylesheet, c) {
 			t.Errorf("the stylesheet has no %s", c)
 		}

@@ -19,6 +19,7 @@
 .gw-chart .s2 .band, .gw-chart .s2 .point, .gw-chart .bar.s2, .gw-chart .swatch.s2, .gw-chart .s2 .bar { fill: #eb6834; }
 .gw-chart .point, .gw-chart .mark { stroke: #fcfcfb; stroke-width: 1.5; }
 .gw-chart .mark { fill: #0b0b0b; }
+.gw-chart .mark-leader { stroke: #898781; stroke-width: 1; }
 .gw-chart .low { fill: #2a78d6; }
 .gw-chart .high { fill: #eb6834; }
 .gw-chart .value.low, .gw-chart .value.high { fill: #0b0b0b; }
