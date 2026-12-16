@@ -212,7 +212,10 @@ async function main() {
   const icons = {};
   icons.registered = graphedwright.registerSchema("iconic", {
     icons: [{ name: "pert", w: 16, h: 12, paths: [{ d: "M 0 12 Q 8 0 16 12" }] }],
-    vertexKinds: [{ name: "part", shape: "rect", w: 120, h: 40, attrs: [{ key: "values" }], compartments: ["values"] }],
+    vertexKinds: [
+      { name: "part", shape: "rect", w: 120, h: 40, attrs: [{ key: "values" }], compartments: ["values"] },
+      { name: "box", shape: "rect", w: 120, h: 40, noteLines: 2 },
+    ],
     edgeKinds: [],
   });
   icons.bad = graphedwright.registerSchema("iconic-bad", { icons: [{ name: "evil", w: 10, h: 10, paths: [{ d: '"/><script>' }] }], vertexKinds: [{ name: "k", w: 20, h: 20 }], edgeKinds: [] });
@@ -222,6 +225,12 @@ async function main() {
   icons.symbol = drawnI.includes('class="icon icon-pert" viewBox="-8 -6 16 12"><path class="line" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" d="M ');
   icons.use = drawnI.includes('<use class="icon icon-pert" href="#') && drawnI.includes(">duration</text>");
   icons.dom = clash.querySelectorAll("svg use.icon-pert").length;
+  // An annotation's icon flags the label of the box, which keeps two
+  // lines for the annotation's text, wrapped to its width.
+  graphedwright.load(hi, { schema: "iconic", vertices: [{ id: "b", kind: "box", label: "pump" }], edges: [] });
+  icons.annotate = graphedwright.annotate(hi, { b: { text: "a figure long enough to wrap", icon: "pert" } });
+  const drawnF = graphedwright.svg(hi).ok || "";
+  icons.flag = drawnF.includes('<use class="icon icon-pert flag" href="#') && drawnF.includes('height="68"') && drawnF.includes('<tspan x="0" y="17">enough to wrap</tspan>');
   graphedwright.destroy(hi);
   out.icons = icons;
   // Context requests: a right-click on a vertex, with a "context"

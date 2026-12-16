@@ -188,6 +188,9 @@ func drawnBox(d *gw.Document, i gw.EdgeIndex, b gw.Viewport, side float64, turne
 // anchorEnd anchors a text at its end.
 const anchorEnd = "end"
 
+// anchorMiddle is the anchor of a text centred on its point.
+const anchorMiddle = "middle"
+
 // portLabel is where a port's label is drawn, outside the shape beside
 // the port: on a left or right side above the line an edge leaves along,
 // outwards, or below it when an edge at the port rises under the label;

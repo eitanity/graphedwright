@@ -168,7 +168,7 @@ func iconLabel[T gw.Chars](r *Renderer, kinds *gw.Kinds, class, format string, l
 	widest, _, _ := gw.IconLabelLines(format, label, attrs)
 	left := x
 	switch anchor {
-	case "middle":
+	case anchorMiddle:
 		left = x - float64(float64(widest)*opts.CharWidth/2)
 	case anchorEnd:
 		left = x - float64(float64(widest)*opts.CharWidth)
@@ -191,7 +191,7 @@ func iconLabel[T gw.Chars](r *Renderer, kinds *gw.Kinds, class, format string, l
 		case runBreak:
 			line, col = line+1, 0
 		case runIcon:
-			icon(r, kinds, v, left+float64(float64(col)*opts.CharWidth), y+float64(float64(line)*gw.LabelLine), x, y, opts.IDPrefix)
+			icon(r, kinds, v, "", left+float64(float64(col)*opts.CharWidth), y+float64(float64(line)*gw.LabelLine), x, y, opts.IDPrefix)
 			col += gw.IconRunes
 		default:
 			col += textRunes(nil, s) + textRunes(nil, v)

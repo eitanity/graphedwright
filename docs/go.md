@@ -214,7 +214,7 @@ patching a page in place.
 | `Mode` | `svg.View` or `svg.Edit`; the overlay's selection and feedback are drawn in edit mode |
 | `Title`, `Desc` | the SVG's `<title>` and `<desc>` |
 | `Style` | a stylesheet to embed, such as `svg.Stylesheet`; empty for none |
-| `VertexNotes`, `EdgeNotes` | annotations by index: `{Text, Class, Weight}`, a figure under a vertex's label or at an edge's middle |
+| `VertexNotes`, `EdgeNotes` | annotations by index: `{Text, Class, Weight, Icon}`, a figure under a vertex's label or at an edge's middle; `Icon` names an icon the schema declares, drawn after a vertex's label ([Browser](browser.md)) |
 | `CharWidth`, `FontSize` | the label metrics used to cut long labels, 7 and 12 by default |
 | `DefaultWeight` | the stroke width of an unweighted edge, 1.5 by default |
 | `Selection`, `Ghost`, `Marquee`, `Target`, `Placing` | the overlay's contents (`Placing`, a vertex kind outlined at `PlacingAt` where it would be added); an `edit.Editor` fills these with `Overlay(&opts)`, and is itself the `Selection`, which the renderer reads by position; `svg.Selected{V, E}` is one a caller holds |

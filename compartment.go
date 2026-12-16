@@ -31,12 +31,17 @@ func TitleRoom(k VertexKindView) float64 {
 }
 
 // NoteRoom is the room under the label of a vertex with compartments for
-// its annotation: a line when the kind is annotated, else none.
+// its annotation: the lines the kind keeps (NoteLines), or a line when
+// it is annotated, else none.
 func NoteRoom(k VertexKindView) float64 {
-	if k.Annotated() && len(k.k.Compartments) > 0 {
-		return CompartmentLine
+	if k.k == nil || len(k.k.Compartments) == 0 {
+		return 0
 	}
-	return 0
+	n := k.NoteLines()
+	if n == 0 && k.Annotated() {
+		n = 1
+	}
+	return float64(n) * CompartmentLine
 }
 
 // NextLine splits off the first line of a compartment's value or a

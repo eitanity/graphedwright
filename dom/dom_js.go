@@ -529,11 +529,11 @@ func deletePort(j *jsHost, args []js.Value) js.Value {
 	return result(err == nil, err)
 }
 
-// annotate(g, {id: {text, class, weight}}) sets the figures drawn on
+// annotate(g, {id: {text, class, weight, icon}}) sets the figures drawn on
 // the elements named, replacing the last ones.
 func annotate(j *jsHost, args []js.Value) js.Value {
 	if len(args) < 1 || args[0].Type() != js.TypeObject {
-		return fail("annotate(handle, {id: {text, class, weight}})")
+		return fail("annotate(handle, {id: {text, class, weight, icon}})")
 	}
 	h := j.h
 	if err := h.refuse(); err != nil {
@@ -545,7 +545,7 @@ func annotate(j *jsHost, args []js.Value) js.Value {
 	for i := 0; i < keys.Length(); i++ {
 		id := keys.Index(i).String()
 		n := args[0].Get(id)
-		note := svg.Annotation{Text: str(n, "text"), Class: str(n, "class"), Weight: float(n, "weight")}
+		note := svg.Annotation{Text: str(n, "text"), Class: str(n, "class"), Weight: float(n, "weight"), Icon: str(n, "icon")}
 		if v := h.d.VertexByID(gw.ID(id)); v != gw.None {
 			h.notesV[v] = note
 		} else if e := h.d.EdgeByID(gw.ID(id)); e != gw.None {

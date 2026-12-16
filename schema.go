@@ -95,7 +95,13 @@ type AttrSpec struct {
 // host's annotation (svg.Options.VertexNotes), above the first
 // compartment, which its vertices keep whether or not one is given. A
 // kind without compartments draws an annotation under its label in the
-// shape, annotated or not.
+// shape, annotated or not, on one line cut at the shape's width.
+// NoteLines, at most MaxNoteLines, is the lines a kind whose label is
+// in its shape keeps for the annotation, which is wrapped at spaces to
+// the label's width and cut at the end of the last: a kind without
+// compartments is that many lines taller than its Size, and one with
+// them keeps that many lines under its label in place of Annotated's
+// one.
 // A label format builds the label drawn from the label as set and the
 // attributes (see NextLabelPart). EditAttr names an attribute the kind
 // declares that the editor's text input edits in place of the label,
@@ -137,6 +143,7 @@ type VertexKind struct {
 	Note         bool
 	Frameless    bool
 	Annotated    bool
+	NoteLines    int
 	NoText       bool
 	NoPalette    bool
 	Title        string
@@ -233,6 +240,9 @@ func checkVertexKind(s Schema, i int, k VertexKind) error {
 	if err := checkCompartments(k); err != nil {
 		return schemaError(where, err.Error())
 	}
+	if err := checkNoteLines(s, k); err != nil {
+		return schemaError(where, err.Error())
+	}
 	if err := checkLabelFormat(k.LabelFormat, k.Attrs); err != nil {
 		return schemaError(where, err.Error())
 	}
@@ -283,6 +293,31 @@ func checkLook(s Schema, k VertexKind) error {
 		return refusal("has a keyword and is under " + itoa(KeywordHeight) + " high, the room for it and the label")
 	}
 	return checkShapeRef(s, k.Shape)
+}
+
+// MaxNoteLines is the most lines a kind keeps for its annotation.
+const MaxNoteLines = 4
+
+// checkNoteLines refuses lines for an annotation out of range, and on a
+// kind whose label is not in its shape or whose shape turns with the
+// flow: a container, an actor, and a provided shape whose label goes
+// below it, is none, or that turns.
+func checkNoteLines(s Schema, k VertexKind) error {
+	if k.NoteLines == 0 {
+		return nil
+	}
+	if k.NoteLines < 0 || k.NoteLines > MaxNoteLines {
+		return refusal("note lines must be 0 to " + itoa(MaxNoteLines))
+	}
+	inside := !k.Container && k.Shape != Actor
+	if k.Shape >= Provided {
+		def := s.Shapes[k.Shape-Provided]
+		inside = inside && def.Label == LabelInside && !def.Turns
+	}
+	if !inside {
+		return refusal("keeps note lines and its label is not in a shape that stays level")
+	}
+	return nil
 }
 
 // checkCompartments refuses compartments on a shape that cannot hold

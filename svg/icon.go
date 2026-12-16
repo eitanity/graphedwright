@@ -33,9 +33,10 @@ func (r *Renderer) iconSymbols(kinds *gw.Kinds, prefix string) {
 }
 
 // icon writes the icon named, if the schema declares it, in its square
-// at x, on the line whose baseline is at y; turned about the point
-// (cx, cy) when the text it goes before is.
-func icon[T gw.Chars](r *Renderer, kinds *gw.Kinds, name T, x, y, cx, cy float64, prefix string) {
+// at x, on the line whose baseline is at y, with the class given after
+// its own; turned about the point (cx, cy) when the text it goes
+// before is.
+func icon[T gw.Chars](r *Renderer, kinds *gw.Kinds, name T, class string, x, y, cx, cy float64, prefix string) {
 	i := iconIndex(kinds, name)
 	if i < 0 {
 		return
@@ -46,6 +47,10 @@ func icon[T gw.Chars](r *Renderer, kinds *gw.Kinds, name T, x, y, cx, cy float64
 	// and '_', as IconOf found it
 	for k := 0; k < len(name); k++ {
 		o.Byte(name[k])
+	}
+	if class != "" {
+		o.Byte(' ')
+		o.Str(class)
 	}
 	o.Str(`" href="#`)
 	o.Name(prefix)
@@ -93,7 +98,7 @@ func (r *Renderer) entryIcon(kinds *gw.Kinds, line []byte, x, y float64, prefix 
 		return line, 0
 	}
 	if !r.expand {
-		icon(r, kinds, name, x, y, x, y, prefix)
+		icon(r, kinds, name, "", x, y, x, y, prefix)
 	}
 	return line[n:], gw.IconRunes * gw.CharWidth
 }

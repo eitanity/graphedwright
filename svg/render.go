@@ -36,11 +36,15 @@ func (r *Renderer) kindClass(name string) {
 // Annotation is a figure drawn on an element for one render: under a
 // vertex's label, or at an edge's midpoint. Class joins the element's
 // classes. On an edge, a Weight above zero sets the stroke width in
-// place of the edge's own.
+// place of the edge's own. On a vertex, Icon names an icon the schema
+// declares, drawn after the label's last line with the class flag, the
+// two centred together; under a shape without a label, it starts the
+// annotation's line. A name the schema does not declare draws nothing.
 type Annotation struct {
 	Text   string
 	Class  string
 	Weight float64
+	Icon   string
 }
 
 // Options shape one render. VertexNotes and EdgeNotes are indexed by
@@ -166,6 +170,11 @@ type Renderer struct {
 	// turn is set while an edge's texts are written turned to read up
 	// along its run (turnedLabels).
 	turn bool
+	// lines is the most lines of a text formatted writes, the last cut
+	// with an ellipsis when it has more; 0 for all.
+	lines int
+	// wrapped is a vertex's annotation, wrapped (wrapNote).
+	wrapped []byte
 	// The text read from the document, copied out of it: the label
 	// written, a compartment's value, and an ID, a key or a value, each
 	// in a buffer of the document's label capacity (room).
@@ -760,12 +769,21 @@ func (r *Renderer) texts(d *gw.Document, opts Options, i gw.VertexIndex) {
 	}
 	if below {
 		// An actor's label is at the foot of its box, under the
-		// figure, as wide as it needs; a provided shape's is under its
-		// box, which the figure fills.
-		labelY, labelW, noteW = float64(v.Size().H/2)-4, 0, v.Size().W-8
+		// figure, as wide as it needs, as its annotation is; a
+		// provided shape's is under its box, which the figure fills.
+		labelY, labelW, noteW = float64(v.Size().H/2)-4, 0, 0
 		if kind.Shape() >= gw.Provided {
 			labelY = float64(v.Size().H/2) + opts.FontSize + 2 // belowGap at the default size
 		}
+	}
+	// An annotation wrapped to more than one line moves the label up by
+	// half the room its lines after the first take; a kind with
+	// compartments keeps its lines over them, and draws one cut line
+	// when it shows none, as it was sized.
+	lines := 0
+	if kind.Compartments().Len() == 0 {
+		lines = r.wrapNote(kind, note.Text, noteW, opts)
+		labelY -= float64(gw.MoreLines(lines) / 2)
 	}
 	// A label of more than one line has them one under another: centred
 	// where its one line would be; at an actor's foot up from it, the
@@ -781,7 +799,7 @@ func (r *Renderer) texts(d *gw.Document, opts Options, i gw.VertexIndex) {
 	last := labelY // the label's last line, which the annotation is under
 	switch {
 	case kind.Container():
-		r.title(v, kind, opts)
+		r.title(d, v, kind, note, opts)
 		if v.Folded() {
 			r.count(d.Members(i), 0, float64(-v.Size().H/2)+gw.ContainerTitle+opts.FontSize)
 		}
@@ -803,20 +821,19 @@ func (r *Renderer) texts(d *gw.Document, opts Options, i gw.VertexIndex) {
 			}
 			r.label("keyword", kw, labelX, kwY, labelW, opts)
 		}
-		formatted(r, "label", kind.LabelFormat(), r.vertexLabel(v), v.Attrs(), labelX, labelY, labelW, "middle", opts)
+		r.markedLabel(d, v, kind, note, labelX, labelY, labelW, "middle", opts)
 		last = labelY + more
 	}
-	if note.Text != "" {
-		r.label("annotation", note.Text, labelX, last+opts.FontSize, noteW, opts)
-	}
+	r.annotation(d, kind, note, labelX, last+opts.FontSize, labelY, noteW, lines, none, opts)
 }
 
 // compartments draws the label at the top of a vertex, under its
 // keyword if it has one, in the room given, its lines after its first
 // taking more, and below it each compartment with a value:
 // a rule across the vertex, then a line of text for each line of the
-// value, cut at the vertex's width as a label is. An annotated kind's
-// annotation has its own line under the label, above the first rule;
+// value, cut at the vertex's width as a label is; the icon the
+// annotation names follows the label. An annotated kind's annotation
+// has its own lines under the label, above the first rule (NoteRoom);
 // what is left of the annotation to draw is returned, for a kind that
 // is not annotated. The sizes are the document's, by which the vertex
 // was sized to hold them.
@@ -826,10 +843,10 @@ func (r *Renderer) compartments(d *gw.Document, v gw.VertexView, kind gw.VertexK
 	if kind.Keyword() != "" {
 		r.label("keyword", kind.Keyword(), 0, top+gw.CompartmentTitle-8, labelW, opts)
 	}
-	formatted(r, "label", kind.LabelFormat(), r.vertexLabel(v), v.Attrs(), 0, top+room-gw.NoteRoom(kind)-8-more, labelW, "middle", opts)
-	if gw.NoteRoom(kind) > 0 {
+	r.markedLabel(d, v, kind, note, 0, top+room-gw.NoteRoom(kind)-8-more, labelW, "middle", opts)
+	if keep := gw.NoteRoom(kind); keep > 0 {
 		if note.Text != "" {
-			r.label("annotation", note.Text, 0, top+room-8, labelW, opts)
+			r.noteText(kind, note.Text, 0, top+room-keep-8+gw.CompartmentLine, labelW, r.wrapNote(kind, note.Text, labelW, opts), opts)
 		}
 		note = Annotation{}
 	}
@@ -873,8 +890,9 @@ func (r *Renderer) compartments(d *gw.Document, v gw.VertexView, kind gw.VertexK
 }
 
 // title draws a container's label, its title, in the room at its top,
-// after its kind's keyword if it has one.
-func (r *Renderer) title(v gw.VertexView, kind gw.VertexKindView, opts Options) {
+// after its kind's keyword if it has one, and the icon its annotation
+// names after it.
+func (r *Renderer) title(d *gw.Document, v gw.VertexView, kind gw.VertexKindView, note Annotation, opts Options) {
 	keyword := kind.Keyword()
 	x, y, w := float64(-v.Size().W/2)+8, float64(-v.Size().H/2)+gw.ContainerTitle-6, v.Size().W-16
 	if keyword != "" {
@@ -884,7 +902,7 @@ func (r *Renderer) title(v gw.VertexView, kind gw.VertexKindView, opts Options) 
 		kw := math.Min(w, float64(float64(runeCount(keyword))*float64(opts.CharWidth*0.9))+float64(opts.CharWidth/2))
 		x, w = x+kw, w-kw
 	}
-	formatted(r, "label", kind.LabelFormat(), r.vertexLabel(v), v.Attrs(), x, y, w, "start", opts)
+	r.markedLabel(d, v, kind, note, x, y, w, "start", opts)
 }
 
 // shapeClass is the class of a vertex's own shape, as against the
@@ -1036,19 +1054,27 @@ func formatted[T string | []byte](r *Renderer, class, format string, text T, att
 	// The fit is converted only below the text's length, so that it is
 	// within an int on every target.
 	runes, lines := gw.LabelLines(format, text, attrs)
+	shown := lines
+	if r.lines > 0 {
+		shown = min(lines, r.lines)
+	}
 	fit := runes
+	if shown < lines {
+		// Room for the ellipsis after the last line shown.
+		fit++
+	}
 	if n := width / opts.CharWidth; width > 0 && n < float64(fit) {
 		fit = int(n)
 	}
 	if r.expand {
-		if runes > fit {
+		if runes > fit || shown < lines {
 			expanded(r, class, format, text, attrs, x, y, runes, lines, anchor, opts)
 		}
 		return
 	}
-	if runes <= fit {
+	if runes <= fit && shown == lines {
 		r.textOpen(class, "", x, y, anchor)
-		writeLines(r, format, text, attrs, x, y, lines, runes)
+		writeLines(r, format, text, attrs, x, y, lines, runes, false)
 		o.Str(`</text>`)
 		return
 	}
@@ -1057,11 +1083,11 @@ func formatted[T string | []byte](r *Renderer, class, format string, text T, att
 	} else {
 		r.textOpen(class, cutMark, x, y, anchor)
 	}
-	writeLines(r, format, text, attrs, x, y, lines, fit)
+	writeLines(r, format, text, attrs, x, y, shown, fit, shown < lines)
 	o.Str(`</text>`)
 	if !opts.NoFullText {
 		r.textOpen(class, fullMark, x, y, anchor)
-		writeLines(r, format, text, attrs, x, y, lines, runes)
+		writeLines(r, format, text, attrs, x, y, lines, runes, false)
 		o.Str(`</text>`)
 	}
 	o.Str(`<title>`)
@@ -1078,8 +1104,9 @@ func formatted[T string | []byte](r *Renderer, class, format string, text T, att
 // writeLines writes the label a format draws, of the number of lines given,
 // each cut with an ellipsis where it has more than fit characters: one
 // line as it is, more a line to a tspan, the first at (x, y) and each
-// gw.LabelLine below the one before.
-func writeLines[T string | []byte](r *Renderer, format string, label T, attrs gw.AttrList, x, y float64, lines, fit int) {
+// gw.LabelLine below the one before; the last ends with an ellipsis
+// when the label has more lines than are written.
+func writeLines[T string | []byte](r *Renderer, format string, label T, attrs gw.AttrList, x, y float64, lines, fit int, more bool) {
 	o := r.o
 	// bound: the label's lines
 	for k := range lines {
@@ -1089,8 +1116,8 @@ func writeLines[T string | []byte](r *Renderer, format string, label T, attrs gw
 			o.NumAttr("y", y+float64(float64(k)*gw.LabelLine))
 			o.Byte('>')
 		}
-		if n := writeLine(r, format, label, attrs, k, 0, false); n > fit {
-			writeLine(r, format, label, attrs, k, max(fit-1, 0), true)
+		if n := writeLine(r, format, label, attrs, k, 0, false); n > fit || more && k == lines-1 {
+			writeLine(r, format, label, attrs, k, min(n, max(fit-1, 0)), true)
 			o.Str("…")
 		} else {
 			writeLine(r, format, label, attrs, k, n, true)
@@ -1194,7 +1221,7 @@ func expanded[T string | []byte](r *Renderer, class, format string, text T, attr
 	w := float64(float64(runes)*opts.CharWidth) + 4
 	left := x - 2
 	switch anchor {
-	case "middle":
+	case anchorMiddle:
 		left = x - float64(w/2)
 	case anchorEnd:
 		left = x + 2 - w
@@ -1204,7 +1231,7 @@ func expanded[T string | []byte](r *Renderer, class, format string, text T, attr
 	o.Str(`)">`)
 	r.rect(`<rect class="backing"`, gw.Viewport{X: left, Y: y - opts.FontSize, W: w, H: opts.FontSize + 4 + gw.MoreLines(lines)})
 	r.textOpen(class, "", x, y, anchor)
-	writeLines(r, format, text, attrs, x, y, lines, runes)
+	writeLines(r, format, text, attrs, x, y, lines, runes, false)
 	o.Str(`</text></g>`)
 }
 

@@ -103,7 +103,7 @@ throws. The first argument of every call after `create` is the handle
 | `unfocus(g)` | ends the focus |
 | `outline(g)` | the vertices in drawing order, each container before what it holds: `[{id, label, depth, folded, holds}]` |
 | `hold(g)`, `release(g)` | hold the editor while the page waits on work of its own, and release it (below) |
-| `annotate(g, {id: {text, class, weight}})` | draws a figure on each element named, replacing the last set: text under a vertex's label or at an edge's middle, a class added to it, and on an edge a weight that sets its stroke width |
+| `annotate(g, {id: {text, class, weight, icon}})` | draws a figure on each element named, replacing the last set: text under a vertex's label or at an edge's middle, a class added to it, on an edge a weight that sets its stroke width, and on a vertex an icon the schema declares, drawn after its label |
 | `on(g, event, callback)` | listens for an event (below) |
 | `destroy(g)` | removes the editor and frees what it holds |
 | `registerSchema(name, schema)` | checks a schema described as an object and adds it, or refuses it ([Schemas](schemas.md#defining-a-schema-in-a-web-page)) |
@@ -460,7 +460,8 @@ restyle it with CSS or script it.
   also in `data-kind`.
 - **Shapes:** each is a `g.vertex` with its kind's class, its ID as
   `id`, and its attributes as `data-*`. Inside are `.shape`, `text.label`,
-  `text.keyword` for a kind with a keyword, `.annotation`, and `.port`
+  `text.keyword` for a kind with a keyword, `.annotation`, a `use.flag`
+  for the icon an annotation names, and `.port`
   circles, with a `text.port-label` naming each of a vertex's own. Each compartment is a `g.compartment` with its attribute's
   key as `data-key`, holding a `line` and a `text.entry` for each line. Extra classes are `.container`,
   `.dashed`, and `.unplaced` for a vertex no layout or user has placed.
@@ -495,7 +496,15 @@ restyle it with CSS or script it.
   `.icon .mark` still overrides the attributes.
 - **Annotations:** the class given to `annotate` is added as it is. It
   shares the drawing's own names, so one such as `label` or `port`
-  takes the default stylesheet's rules for those.
+  takes the default stylesheet's rules for those. A vertex's annotation
+  is drawn under its label, as wide as it needs under a shape whose
+  label goes below; in the shape, on one line cut at its width, or
+  wrapped onto the lines its kind keeps (`noteLines`). The icon it
+  names is a `use.icon.flag` with `.icon-<name>` after the label's last
+  line, the two centred together and the label cut the icon's room
+  shorter; under a shape with no label, it starts the annotation's
+  line. A name the schema does not declare draws nothing. The vertex's
+  group has the annotation's class, so `.broken .flag` selects it.
 - **The overlay** holds `.selection` (a selected shape's dashed outline,
   or a halo over a selected edge), `.ghost` (the edge being drawn),
   `.marquee`, and `.target .ring` (where an edge can start or end).

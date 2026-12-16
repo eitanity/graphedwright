@@ -45,6 +45,11 @@ func Compile(s Schema) (*Kinds, error) {
 		v.Attrs = cloneSpecs(v.Attrs)
 		v.Contains = cloneKinds(v.Contains)
 		v.Compartments = cloneStrings(v.Compartments)
+		if len(v.Compartments) == 0 {
+			// The lines kept for the annotation are under the label, in
+			// the shape.
+			v.Size.H += float64(float64(v.NoteLines) * LabelLine)
+		}
 		k.vertex[i] = v
 	}
 	for i := range k.vertex {
@@ -282,7 +287,8 @@ func (v VertexKindView) Shape() Shape {
 	return v.k.Shape
 }
 
-// Size is the kind's size.
+// Size is the kind's size, a kind without compartments taller by the
+// lines it keeps for its annotation (NoteLines).
 func (v VertexKindView) Size() Size {
 	if v.k == nil {
 		return Size{}
@@ -387,6 +393,15 @@ func (v VertexKindView) Hint() string {
 // Annotated reports whether the kind's vertices keep a line under the
 // label for an annotation, above their compartments (see VertexKind).
 func (v VertexKindView) Annotated() bool { return v.k != nil && v.k.Annotated }
+
+// NoteLines is the lines the kind keeps for its annotation (see
+// VertexKind).
+func (v VertexKindView) NoteLines() int {
+	if v.k == nil {
+		return 0
+	}
+	return v.k.NoteLines
+}
 
 // Keyword is drawn on every vertex of the kind, such as «block».
 func (v VertexKindView) Keyword() string {

@@ -30,6 +30,18 @@ func (r *Renderer) room(d *gw.Document) {
 	}
 }
 
+// noteRoom makes the buffer an annotation is wrapped in (wrapNote) n
+// bytes long, when the one it has is shorter: once, at the first
+// annotation longer than any before. It is kept out of line, as room
+// is.
+//
+//go:noinline
+func (r *Renderer) noteRoom(n int) {
+	if cap(r.wrapped) < n {
+		r.wrapped = make([]byte, 0, n)
+	}
+}
+
 // newOut makes an output buffer.
 func newOut() *out { return xmltext.New() }
 

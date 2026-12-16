@@ -8,6 +8,7 @@
 # string a commit of a text holding icons makes, since a command holds
 # strings.
 internal/xmltext/xmltext.go
+svg/annotation.go
 svg/fold.go
 svg/geom.go
 svg/hit.go

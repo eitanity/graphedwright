@@ -43,6 +43,7 @@ svg.graphedwright[width] { max-width: 100%; height: auto; }
    every browser. */
 .graphedwright .vertex .compartment .icon { color: #2d3748; }
 .graphedwright .edge .icon { color: #2d3748; }
+.graphedwright .vertex .icon.flag { color: #1a202c; }
 
 /* A folded container is drawn as one vertex, with the number it holds;
    edges a fold brings together are drawn as one, with their number. What
