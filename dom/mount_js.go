@@ -2,6 +2,7 @@ package dom
 
 import (
 	"math"
+	"slices"
 	"strconv"
 	"syscall/js"
 
@@ -12,7 +13,7 @@ import (
 
 // mount builds the host element's content: the palette, the drawing,
 // the zoom buttons, the hidden label input, a textarea so that a label
-// keeps its lines, and starts routing the page's events to the handle.
+// keeps its lines, the status line (status), and starts routing the page's events to the handle.
 // Mount draws it, and the palette with it.
 func (h *Handle) mount() {
 	doc := js.Global().Get("document")
@@ -37,6 +38,7 @@ func (h *Handle) mount() {
 	h.input.Set("wrap", "off")
 	h.input.Get("style").Set("display", "none")
 	h.el.Call("appendChild", h.input)
+	h.statusLine(doc)
 	h.listen()
 }
 
@@ -583,39 +585,43 @@ func (h *Handle) renderOverlay() {
 }
 
 // patchElements replaces, removes or appends the elements a change
-// names, by id.
+// names, by id, and the edges at each vertex it names, which are named
+// by their ends' labels, once each.
 func (h *Handle) patchElements(ch gw.Change) {
 	for _, v := range ch.Vertices {
-		h.buf.Reset()
-		if err := h.r.RenderVertex(h.d, h.opts, v, &h.buf); err != nil {
-			continue
+		h.patchOne(v, gw.None)
+		for _, e := range h.d.EdgesAt(v, h.at[:0]) {
+			if !slices.Contains(ch.Edges, e) {
+				h.patchOne(gw.None, e)
+			}
 		}
-		group := ":scope > g.vertices"
-		if h.d.Kinds().Vertex(h.d.Vertex(v).Kind()).Container() {
-			group = ":scope > g.containers"
-		}
-		n := copy(h.id[:cap(h.id)], h.opts.DocIDPrefix)
-		h.id = h.id[:n+len(h.d.Vertex(v).CopyID(h.id[n:n]))]
-		h.patchOne(h.d.Vertex(v).Live(), group)
 	}
 	for _, e := range ch.Edges {
-		h.buf.Reset()
-		if err := h.r.RenderEdge(h.d, h.opts, e, &h.buf); err != nil {
-			continue
-		}
-		n := copy(h.id[:cap(h.id)], h.opts.DocIDPrefix)
-		h.id = h.id[:n+len(h.d.Edge(e).CopyID(h.id[n:n]))]
-		h.patchOne(h.d.Edge(e).Live(), ":scope > g.edges")
+		h.patchOne(gw.None, e)
 	}
 }
 
-// patchOne puts the rendered fragment in h.buf in place of the element
-// whose id, prefixed, is in h.id, removes the element when the fragment
-// is a tombstone's, or appends it to the group, a child of the SVG root,
-// when it is new.
-func (h *Handle) patchOne(live bool, group string) {
-	h.sel = appendIDSelector(h.sel[:0], h.id)
-	el := h.svgEl.Call("querySelector", string(h.sel))
+// patchOne puts vertex v's element, or edge e's when v is None, as drawn
+// now in place of the page's, removes the page's when it is gone, or
+// appends it to its group, a child of the SVG root, when it is new.
+func (h *Handle) patchOne(v gw.VertexIndex, e gw.EdgeIndex) {
+	h.buf.Reset()
+	var err error
+	var live bool
+	group := ":scope > g.edges"
+	if v != gw.None {
+		err, live = h.r.RenderVertex(h.d, h.opts, v, &h.buf), h.d.Vertex(v).Live()
+		group = ":scope > g.vertices"
+		if h.d.Kinds().Vertex(h.d.Vertex(v).Kind()).Container() {
+			group = ":scope > g.containers"
+		}
+	} else {
+		err, live = h.r.RenderEdge(h.d, h.opts, e, &h.buf), h.d.Edge(e).Live()
+	}
+	if err != nil {
+		return
+	}
+	el := h.element(v, e)
 	switch {
 	case !live && el.Truthy():
 		el.Call("remove")
@@ -627,4 +633,17 @@ func (h *Handle) patchOne(live bool, group string) {
 			g.Call("insertAdjacentHTML", "beforeend", h.buf.String())
 		}
 	}
+}
+
+// element is the page's element of vertex v, or of edge e when v is
+// None, found by its id, prefixed, or null.
+func (h *Handle) element(v gw.VertexIndex, e gw.EdgeIndex) js.Value {
+	n := copy(h.id[:cap(h.id)], h.opts.DocIDPrefix)
+	if v != gw.None {
+		h.id = h.id[:n+len(h.d.Vertex(v).CopyID(h.id[n:n]))]
+	} else {
+		h.id = h.id[:n+len(h.d.Edge(e).CopyID(h.id[n:n]))]
+	}
+	h.sel = appendIDSelector(h.sel[:0], h.id)
+	return h.svgEl.Call("querySelector", string(h.sel))
 }

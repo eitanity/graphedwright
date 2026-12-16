@@ -83,6 +83,7 @@ const (
 	opFold
 	opUnfold
 	opOutline
+	opSetTitle
 	opCount
 )
 
@@ -104,6 +105,7 @@ func Install(schemas ...doc.Named) {
 		opDestroy: "destroy", opProperties: "properties", opSetLabel: "setLabel", opSetAttr: "setAttr",
 		opAddPort: "addPort", opDeletePort: "deletePort", opZoom: "zoom", opFit: "fit", opHold: "hold", opRelease: "release",
 		opFind: "find", opReveal: "reveal", opFocus: "focus", opUnfocus: "unfocus", opFold: "fold", opUnfold: "unfold", opOutline: "outline",
+		opSetTitle: "setTitle",
 	}
 	obj := js.Global().Get("Object").New()
 	for op, name := range names {
@@ -191,12 +193,14 @@ func (c *call) invoke(_ js.Value, args []js.Value) any {
 		return result(true, j.h.Release())
 	case opFind, opReveal, opFocus, opUnfocus, opFold, opUnfold, opOutline:
 		return large(j, c.op, args)
+	case opSetTitle:
+		return setTitle(j, args)
 	}
 	return fail("no such function")
 }
 
 // create(el, {schema, mode, caps, grid, patch, expand, fullText,
-// idPrefix}) mounts an empty document of the schema in the element and
+// idPrefix, title, desc}) mounts an empty document of the schema in the element and
 // returns the handle.
 func (b *binding) create(args []js.Value) any {
 	if len(args) < 1 || args[0].Type() != js.TypeObject {
@@ -229,6 +233,7 @@ func (b *binding) create(args []js.Value) any {
 		View: str(opts, "mode") == "view", Grid: float(opts, "grid"), NoPatch: off(opts, "patch"),
 		NoExpand: off(opts, "expand"), NoFullText: off(opts, "fullText"),
 		IDPrefix: "gw" + strconv.Itoa(id) + "-", DocIDPrefix: prefix,
+		Title: str(opts, "title"), Desc: str(opts, "desc"),
 	}, j)
 	if err != nil {
 		return result(nil, err)
@@ -322,6 +327,19 @@ func textOf(v js.Value) (string, error) {
 	case js.TypeUndefined, js.TypeNull, js.TypeBoolean, js.TypeNumber, js.TypeSymbol, js.TypeFunction:
 	}
 	return "", errors.New("a document is a JSON string or an object")
+}
+
+// setTitle(g, title, desc) names the drawing to a screen reader and
+// describes it.
+func setTitle(j *jsHost, args []js.Value) js.Value {
+	if len(args) < 1 || args[0].Type() != js.TypeString {
+		return fail("setTitle(handle, title, desc)")
+	}
+	desc := ""
+	if len(args) > 1 && args[1].Type() == js.TypeString {
+		desc = args[1].String()
+	}
+	return result(true, j.h.SetTitle(args[0].String(), desc))
 }
 
 // export(g) returns the document as an object.

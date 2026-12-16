@@ -85,7 +85,7 @@ throws. The first argument of every call after `create` is the handle
 | `create(element, options)` | mounts an editor in the element and returns a handle |
 | `load(g, document)` | replaces the document with one in the [format](format.md), as a JSON string or an object; laid out if it has no positions |
 | `export(g)` | the document as an object in the format |
-| `svg(g)` | the current drawing as SVG text |
+| `svg(g)` | the current drawing as SVG text, one image, as the command line writes it |
 | `setMode(g, "view" \| "edit")` | switches between viewing and editing |
 | `layout(g, {all, flow})` | lays the document out; `all` includes placed vertices, `flow` is `"left-to-right"` or `"top-to-bottom"` (the document's own if absent). Returns `{layers, crossings}` |
 | `undo(g)`, `redo(g)` | undo or redo the last command, or the editor action it was part of, such as a drag or a nudge of several vertices; `ok` is whether there was one |
@@ -103,6 +103,7 @@ throws. The first argument of every call after `create` is the handle
 | `unfocus(g)` | ends the focus |
 | `outline(g)` | the vertices in drawing order, each container before what it holds: `[{id, label, depth, folded, holds}]` |
 | `hold(g)`, `release(g)` | hold the editor while the page waits on work of its own, and release it (below) |
+| `setTitle(g, title, desc)` | names the drawing to a screen reader and describes it, as `create`'s `title` and `desc` do; call it again as the document changes ([Accessibility](#accessibility)) |
 | `annotate(g, {id: {text, class, weight, icon}})` | draws a figure on each element named, replacing the last set: text under a vertex's label or at an edge's middle, a class added to it, on an edge a weight that sets its stroke width, and on a vertex an icon the schema declares, drawn after its label |
 | `on(g, event, callback)` | listens for an event (below) |
 | `destroy(g)` | removes the editor and frees what it holds |
@@ -120,6 +121,7 @@ throws. The first argument of every call after `create` is the handle
 | `expand` | `false` stops the overlay drawing in full the cut texts of the shape under the pointer |
 | `fullText` | `false` writes a cut text without its full text after it, in the page and in `svg(g)`, so the stylesheet cannot show it on hover; its tooltip still holds it |
 | `idPrefix` | goes before each vertex's and edge's `id` in the page, so that a document cannot take an ID the page uses; letters, digits, `-` and `_` |
+| `title`, `desc` | the drawing's name and description for a screen reader; `setTitle` changes them ([Accessibility](#accessibility)) |
 
 A number option that is `NaN` or infinite counts as absent and takes its
 default, in `create` and in `annotate`.
@@ -300,6 +302,9 @@ func main() {
   a call in view mode, held or during a gesture, are refused, reported
   to `Refused`, and nothing opens. The editor's own is
   `Editor.EditLabel`.
+- **Naming the drawing:** `dom.Options.Title` and `Desc` name it to a
+  screen reader and describe it, and `h.SetTitle(title, desc)` changes
+  them as the document changes ([Accessibility](#accessibility)).
 - **The host** implements `dom.Host`: `Changed`, `Selected`,
   `Refused`, `EditingLabel`, `Context`, `Opened`, which hears an
   element of a `NoText` kind double-clicked or typed at, and `Gesture`,
@@ -411,13 +416,13 @@ heads, beside its title ([Schemas](schemas.md)).
 | move | drag a shape; it snaps to the grid when released. Dragging a container carries what it holds; dropping a shape in a container's box puts it in, dragging it out takes it out |
 | resize | select one shape and drag the square on its bottom right corner; its top left corner stays, and its size snaps to the grid. A container keeps the size given as its least, growing past it to fit what it holds and shrinking back to it as shapes leave |
 | add a shape | drag a kind from the palette onto the drawing: its outline follows the pointer over the drawing, and the shape is added where it is let go. Let go off the drawing, or a click on the kind without a drag, adds nothing |
-| connect | drag from a port, or from the edge of a shape without ports (it shows a ring and a crosshair), to another shape |
+| connect | drag from a port, or from the edge of a shape without ports (it shows a ring and a crosshair), to another shape. By keys: select one shape and press Ctrl+Enter; the edge runs from it, at its first port if it has ports, to the first shape after it the schema lets it join, ringed. Tab chooses the next shape, or the next port of one with ports, and Shift+Tab the one before; an arrow key chooses the port it starts at; Enter joins them, refused as a drag would be, and Escape drops it. A shape no edge can leave is refused at once |
 | choose a line kind | click an edge kind in the palette: new edges take it until it is clicked again; otherwise the first kind the two shapes allow is used, but for one the palette leaves out ([Schemas](schemas.md)) |
 | edit a label | double-click a shape, an edge or a container, or select one and press Enter, press F2 or just start typing; Enter or a click elsewhere keeps the text, Shift+Enter starts a new line, Escape drops it. A kind with an `EditAttr` edits that attribute instead, and a `NoText` kind is opened for the host's own editor with no input ([Schemas](schemas.md)) |
 | delete | Delete or Backspace |
 | nudge | the arrow keys, one grid step |
 | undo, redo | Ctrl+Z; Ctrl+Shift+Z or Ctrl+Y (Cmd on a Mac) |
-| cancel | Escape ends a drag, a resize, a connection or an edit, and with nothing selected a focus |
+| cancel | Escape ends a drag, a resize, a connection, by pointer or by keys, or an edit, and with nothing selected a focus |
 | fold, unfold | select one container and press Ctrl+[ to fold it into one shape, Ctrl+] to unfold it; double-click a folded one to unfold it |
 | context menu | right-click, Ctrl+click on a Mac, the menu key or a long press: the page's menu, when it listens for `"context"`, else the browser's |
 | step through | Tab selects the next shape |
@@ -428,6 +433,29 @@ A refused edit, such as an edge the schema does not allow or one that
 would close a cycle, changes nothing and is reported through the
 `"error"` event. In view mode, panning, zooming, selecting and hovering
 work, and every edit is refused.
+
+## Accessibility
+
+A screen reader reads the mounted drawing as a graphics document
+(`role="graphics-document"`) named by the `title` and described by the
+`desc` given to `create` or `setTitle`, not as one image. Each shape
+and each edge is a graphics symbol (`role="graphics-symbol"`) whose
+name, its `aria-label`, is its kind's title and its label, such as
+`Step: Mix`, and for an edge also where it goes: `Next, from Mix to
+Bake`, each end by its label or else its kind's title. Relabelling a
+shape names its edges again. The overlay is hidden from it
+(`aria-hidden`). Browsers expose the two roles as a document and an
+image, as the Graphics Accessibility API Mappings say.
+
+The host element has a status line, `.graphedwright-status` with
+`role="status"`, which a screen reader reads out as it changes: the
+name of the one shape or edge selected, or how many are; and while
+connecting by keys, `connect Step: Mix to Step: Bake`, with a port's
+name after its shape's. The stylesheet keeps it out of sight.
+
+`svg(g)` writes the drawing as the command line does, one image named
+by its title (`role="img"`); `svg.Options.Symbols` writes it as the
+page shows it.
 
 ## Styling
 
@@ -526,8 +554,9 @@ restyle it with CSS or script it.
   classes, so query the drawing's within `.graphedwright-drawing`.
   Then `.graphedwright-drawing`, the
   `.graphedwright-zoom` buttons, each naming what it does as
-  `data-zoom` (`in`, `out` or `fit`), and the
-  `.graphedwright-label` textarea, which keeps a label's lines. The host element carries `data-held`
+  `data-zoom` (`in`, `out` or `fit`), the
+  `.graphedwright-label` textarea, which keeps a label's lines, and the
+  `.graphedwright-status` line ([Accessibility](#accessibility)). The host element carries `data-held`
   while the page holds the editor.
 
 The default stylesheet sets an edge halo's colour but not its width,

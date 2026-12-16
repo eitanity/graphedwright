@@ -96,6 +96,11 @@ type Options struct {
 	// the editor's Focus marks a fold for what it holds.
 	Focus     []bool
 	FocusHide bool
+	// Symbols makes the drawing a graphics document a screen reader
+	// walks, named by the title and described by the description, in
+	// place of one image: each vertex and edge a graphics symbol named
+	// by its kind and label, the overlay hidden from it.
+	Symbols bool
 }
 
 // inFocus reports whether vertex v is in the focus, or there is none.
@@ -194,13 +199,14 @@ func (r *Renderer) Render(d *gw.Document, opts Options, w io.Writer) error {
 	} else {
 		o.Str("view")
 	}
-	o.Str(`" role="img" aria-labelledby="`)
-	o.Name(opts.IDPrefix)
-	o.Str(`graphedwright-title"><title id="`)
+	o.Byte('"')
+	documentRole(o, &opts)
+	o.Str(`><title id="`)
 	o.Name(opts.IDPrefix)
 	o.Str(`graphedwright-title">`)
 	o.Text(opts.Title)
-	o.Str(`</title><desc>`)
+	o.Str(`</title>`)
+	descOpen(o, &opts)
 	o.Text(opts.Desc)
 	o.Str(`</desc>`)
 	if opts.Style != "" {
@@ -466,6 +472,9 @@ func (r *Renderer) edge(d *gw.Document, opts Options, i gw.EdgeIndex, maxW float
 	r.scratch = d.Vertex(e.To()).CopyID(r.scratch)
 	o.AttrBytes(r.scratch)
 	o.Byte('"')
+	if opts.Symbols {
+		r.symbol(d, gw.None, i)
+	}
 	r.dataAttrs(e.Attrs())
 	o.Byte('>')
 	w := wayOf(d, i)
@@ -731,6 +740,9 @@ func (r *Renderer) vertex(d *gw.Document, opts Options, i gw.VertexIndex) {
 	o.Str(`" transform="translate(`)
 	o.Point(v.Pos().X, v.Pos().Y)
 	o.Str(`)"`)
+	if opts.Symbols {
+		r.symbol(d, i, gw.None)
+	}
 	r.dataAttrs(v.Attrs())
 	if v.Folded() {
 		o.Str(` data-holds="`)
@@ -1318,7 +1330,9 @@ func nonchar[T gw.Chars](s T, i int) bool {
 // vertex's cut texts in full in either mode; an empty group otherwise.
 func (r *Renderer) overlay(d *gw.Document, opts Options, maxW float64) {
 	o := r.o
-	o.Str(`<g class="overlay">`)
+	o.Str(`<g class="overlay"`)
+	overlayHidden(o, &opts)
+	o.Byte('>')
 	if opts.Mode == Edit {
 		r.selection(d, opts, maxW)
 		if opts.HasHandle && vertexLive(d, opts.Handle) {

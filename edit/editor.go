@@ -37,6 +37,7 @@ const (
 	Panning     = gesture.Panning     // the viewport follows the pointer
 	EditingText = gesture.EditingText // the host shows an input for a label, or the attribute its kind edits
 	Resizing    = gesture.Resizing    // the selected vertex's corner follows the pointer
+	Linking     = gesture.Linking     // an edge from the selected vertex to an end chosen by key
 )
 
 // EventKind is what happened.
@@ -158,6 +159,8 @@ type Editor struct {
 	connKind gw.KindIndex   // the edge kind of the connection in progress, or None for the schema's first that allows
 	edgeKind gw.KindIndex   // the edge kind chosen from the palette for new edges, or None
 	connAt   gw.Point       // where a connection without a port began, for the ghost
+	linkTo   gw.VertexIndex // the vertex a connection by key ends at, or None
+	linkPort gw.PortIndex   // its port, or None for a vertex without ports
 	sizeV    gw.VertexIndex // the vertex being resized
 	corner   gw.Point       // its top left corner, which a resize keeps
 	item     gw.KindIndex
@@ -327,8 +330,11 @@ func (e *Editor) Editing() (gw.VertexIndex, gw.EdgeIndex) { return e.editV, e.ed
 func (e *Editor) Typed() string { return e.typed }
 
 // Ghost is the line the overlay draws while connecting, from the port
-// to the pointer.
+// to the pointer, or by key to the end chosen.
 func (e *Editor) Ghost() (from, to gw.Point, ok bool) {
+	if e.g.Activity() == Linking && e.linkTo != gw.None {
+		return e.portPoint(e.connFrom, e.connPort), e.portPoint(e.linkTo, e.linkPort), true
+	}
 	if e.g.Activity() != Connecting {
 		return gw.Point{}, gw.Point{}, false
 	}
@@ -340,7 +346,8 @@ func (e *Editor) Ghost() (from, to gw.Point, ok bool) {
 
 // Target is the vertex an edge can start from or end at under the
 // pointer: an outline to start from when idle, or, while connecting, a
-// vertex the edge can join that is not where it began.
+// vertex the edge can join that is not where it began; while linking,
+// the end chosen by key.
 func (e *Editor) Target() (gw.VertexIndex, bool) {
 	if e.g.View() {
 		return gw.None, false
@@ -353,6 +360,8 @@ func (e *Editor) Target() (gw.VertexIndex, bool) {
 		ok := h.Kind == svg.PortHit || h.Kind == svg.OutlineHit ||
 			h.Kind == svg.VertexHit && e.d.Vertex(h.Vertex).Ports().Len() == 0
 		return h.Vertex, ok && h.Vertex != e.connFrom && e.joins(e.connFrom, h.Vertex)
+	case Linking:
+		return e.linkTo, e.linkTo != gw.None
 	case Selecting, Dragging, Placing, Panning, EditingText, Resizing,
 		gesture.ViewIdle, gesture.ViewPanning, gesture.ViewSelecting, gesture.HeldIdle, gesture.HeldPanning, gesture.ViewHeldIdle, gesture.ViewHeldPanning:
 		return gw.None, false
@@ -384,7 +393,7 @@ func (e *Editor) Marquee() (gw.Viewport, bool) {
 		return rect(e.down, e.last), true
 	case Resizing:
 		return e.sizeBox(), true
-	case Idle, Dragging, Connecting, Placing, Panning, EditingText,
+	case Idle, Dragging, Connecting, Placing, Panning, EditingText, Linking,
 		gesture.ViewIdle, gesture.ViewPanning, gesture.ViewSelecting, gesture.HeldIdle, gesture.HeldPanning, gesture.ViewHeldIdle, gesture.ViewHeldPanning:
 		return gw.Viewport{}, false
 	default:
@@ -586,6 +595,7 @@ func (e *Editor) apply(c gw.Command) error {
 func (e *Editor) reset() {
 	e.sizeV = gw.None
 	e.connFrom, e.connPort, e.connKind = gw.None, gw.None, gw.None
+	e.linkTo, e.linkPort = gw.None, gw.None
 	e.editV, e.editE, e.typed = gw.None, gw.None, ""
 }
 
@@ -657,6 +667,8 @@ func (e *Editor) do(a gesture.Actions, ge gesture.Event, in input) error {
 		e.beginConnect(in.p, in.hit)
 	case gesture.ActEndConnect:
 		return e.endConnect(in.p, shift)
+	case gesture.ActEndLink, gesture.ActBeginLink, gesture.ActLinkNext, gesture.ActLinkPort:
+		return e.link(a, in)
 	case gesture.ActPan:
 		e.pan(in.p)
 	case gesture.ActStartResize:

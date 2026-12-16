@@ -113,6 +113,9 @@ type Options struct {
 	Context     bool    // the host takes context requests: the browser's menu is not shown, and Host.Context is called
 	HostEvents  bool    // the host gives the handle its events with Event: the handle listens to none itself
 	NoPalette   bool    // no palette bar: the host has its own, and places with Place and Ghost
+	// Title names the drawing to a screen reader and Desc describes it;
+	// SetTitle changes them.
+	Title, Desc string
 	// MaxFollow is the most follow-up commands Changed may ask for in one
 	// event: 0 for DefaultMaxFollow, and at most the document's vertex
 	// and edge capacities together, enough for a rule that changes each
@@ -185,6 +188,11 @@ type Handle struct {
 	// hostEvents: the host gives the handle its events (Options.HostEvents).
 	hostEvents bool
 	noPalette  bool // no palette bar (Options.NoPalette)
+	// statusEl is the status line, and said what it says (status).
+	statusEl js.Value
+	said     statusKey
+	// at is the edges at a vertex patched, named by its label.
+	at []gw.EdgeIndex
 }
 
 // Mount shows the document in the element, in an editor, and reports
@@ -207,11 +215,13 @@ func Mount(el js.Value, d *gw.Document, opts Options, host Host) (*Handle, error
 	}
 	h := &Handle{el: el, d: d, r: svg.New(), lay: layout.NewBudget(d.Caps(), opts.Dummies), layCaps: d.Caps(), dummies: opts.Dummies, host: host, patch: !opts.NoPatch, context: opts.Context, grid: opts.Grid, noExpand: opts.NoExpand, maxFollow: maxFollow, follow: opts.MaxFollow, hostEvents: opts.HostEvents, noPalette: opts.NoPalette, id: make([]byte, 0, len(opts.DocIDPrefix)+d.Caps().LabelBytes)}
 	h.opts.IDPrefix, h.opts.DocIDPrefix, h.opts.NoFullText = opts.IDPrefix, opts.DocIDPrefix, opts.NoFullText
+	h.opts.Title, h.opts.Desc, h.opts.Symbols = opts.Title, opts.Desc, true
 	h.ed = edit.New(d, mode, h.grid)
 	h.ed.SetExpand(!h.noExpand)
 	h.notesV = make([]svg.Annotation, d.Caps().Vertices)
 	h.notesE = make([]svg.Annotation, d.Caps().Edges)
 	h.selV, h.selE = make([]gw.VertexIndex, 0, d.Caps().Vertices), make([]gw.EdgeIndex, 0, d.Caps().Edges)
+	h.at = make([]gw.EdgeIndex, 0, d.Caps().Edges)
 	h.mount()
 	svg.PlaceLabels(d)
 	// An empty document is shown one unit to a pixel, as Load shows it,
@@ -318,6 +328,7 @@ func (h *Handle) load(d *gw.Document, keep bool) error {
 	if c := d.Caps(); c.Vertices != len(h.notesV) || c.Edges != len(h.notesE) {
 		h.notesV, h.notesE = make([]svg.Annotation, c.Vertices), make([]svg.Annotation, c.Edges)
 		h.selV, h.selE = make([]gw.VertexIndex, 0, c.Vertices), make([]gw.EdgeIndex, 0, c.Edges)
+		h.at = make([]gw.EdgeIndex, 0, c.Edges)
 	}
 	clear(h.notesV)
 	clear(h.notesE)
@@ -496,15 +507,27 @@ func (h *Handle) Fit() error {
 	return nil
 }
 
+// SetTitle names the drawing to a screen reader and describes it, as
+// Options.Title and Desc do, and draws it again.
+func (h *Handle) SetTitle(title, desc string) error {
+	if err := h.refuse(); err != nil {
+		return err
+	}
+	h.opts.Title, h.opts.Desc = title, desc
+	h.renderAll()
+	return nil
+}
+
 // SVG writes the current drawing, a document of its own and so without
-// the page's ID prefixes.
+// the page's ID prefixes, and one image, as the native renderer writes
+// it, rather than the elements a screen reader walks in the page.
 func (h *Handle) SVG(w io.Writer) error {
 	if h.destroyed {
 		return ErrDestroyed
 	}
 	h.ed.Overlay(&h.opts)
 	opts := h.opts
-	opts.IDPrefix, opts.DocIDPrefix = "", ""
+	opts.IDPrefix, opts.DocIDPrefix, opts.Symbols = "", "", false
 	return h.r.Render(h.d, opts, w)
 }
 
@@ -574,6 +597,8 @@ func (h *Handle) after(ch gw.Change, err error) error {
 		h.renderAll()
 	}
 	sv, se := h.ed.Selected(h.selV[:0], h.selE[:0])
+	// Before the host is given the selection, which it may change.
+	h.status(sv, se)
 	if n := len(sv) + len(se); n != h.lastSel || n > 0 {
 		h.lastSel = n
 		h.enter()

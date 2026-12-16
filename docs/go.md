@@ -223,6 +223,7 @@ patching a page in place.
 | `IDPrefix` | goes before the renderer's own IDs, the title's and the arrowheads', for more than one drawing in a page |
 | `DocIDPrefix` | goes before each vertex's and edge's `id`, so that a document cannot take an ID the page uses |
 | `Focus`, `FocusHide` | the vertices in focus, by index: the rest, and the edges not between two in focus, are drawn with the class `dim`, or with `FocusHide` not at all; nil for no focus |
+| `Symbols` | the drawing is a graphics document a screen reader walks, named by `Title` and described by `Desc`, rather than one image: each vertex and edge a graphics symbol named by its kind's title and label, an edge also by its ends, and the overlay hidden ([Browser](browser.md#accessibility)); `dom` sets it in the page |
 
 The output is the same, byte for byte, on every platform, so it can be
 compared in tests. The viewport is the document's `View`, or when that
@@ -369,6 +370,14 @@ ch, err = e.Handle(edit.Event{Kind: edit.Key, Key: "Delete"})
   `ShowPlacing(gw.None, p)` clears it; `Placing()` reads it, or the
   palette item being carried, and
   `Overlay` passes it to the renderer (`svg.Options.Placing`).
+- **Connecting by keys:** Ctrl+Enter with one vertex selected starts
+  an edge from it, at its first port, to the first end after it the
+  schema lets it join (`Linking`); Tab and Shift+Tab choose the next or
+  the one before, a vertex without ports or a port of one with them,
+  an arrow the port it starts at, and Enter adds it, refused as a drag
+  is, as one step for undo. `Ghost` and `Target` show it, and `Link()`
+  reports it. A vertex that can join none is refused with
+  `ErrNoEdgeKind`.
 - **Properties:** `Properties()` describes the one selected element for
   a panel, and `SetLabel` and `SetAttr` change it as commands.
 - **Mode:** `SetMode(edit.View)` turns editing off; edits are then

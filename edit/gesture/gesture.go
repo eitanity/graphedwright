@@ -24,6 +24,7 @@ const (
 	Panning           // the viewport follows the pointer
 	EditingText       // the host shows an input for a label, or the attribute its kind edits
 	Resizing          // the selected vertex's corner follows the pointer
+	Linking           // an edge from the selected vertex to an end chosen by key
 
 	// View mode's states and the host's hold's: each does what the edit
 	// state Activity reports it as does, and returns only to its own
@@ -66,6 +67,7 @@ const (
 	EvContext                 // a context request: the host's own actions on what is hit
 	EvHold                    // the host holds the editor while it waits on work of its own
 	EvUnhold                  // the host releases the hold
+	EvLink                    // Ctrl+Enter: connect the selected vertex by key, or join the end chosen
 )
 
 // Hit is what a press or a double-click is over.
@@ -84,14 +86,14 @@ const (
 
 // Event is one input. Hit is read for EvPress, EvDoubleClick and
 // EvContext; Pan,
-// Shift and Handle for EvPress; One for EvStartText and EvType.
+// Shift and Handle for EvPress; One for EvStartText, EvType and EvLink.
 type Event struct {
 	Kind   EventKind
 	Hit    Hit
 	Pan    bool // the middle button or Alt: the press pans
 	Shift  bool // Shift held: the press adds to the selection
 	Handle bool // the press is on the resize handle of the one selected vertex
-	One    bool // exactly one element is selected, so its label can be edited
+	One    bool // exactly one element is selected, so its label can be edited; for EvLink, one vertex, which an edge can join
 	NoText bool // the element to edit, the one hit or the one selected, is of a kind not edited in place
 }
 
@@ -107,6 +109,7 @@ const (
 	ActSelectIn                           // select what the marquee holds
 	ActEndResize                          // resize the vertex by command
 	ActEndConnect                         // add the edge, if the pointer is over a vertex it can join
+	ActEndLink                            // add the edge from the vertex to the end chosen by key
 	ActPlace                              // add a vertex of that kind where the pointer is
 	ActRestoreDrag                        // put the dragged vertices back where the drag began
 	ActReset                              // drop what the gesture or the label editing held
@@ -116,12 +119,15 @@ const (
 	ActStartDrag                          // remember where the vertices to drag are
 	ActStartResize                        // remember the vertex being resized and its corner
 	ActBeginConnect                       // remember the port or outline the edge starts at
+	ActBeginLink                          // remember the selected vertex an edge starts at, and choose the first end it can join
 	ActStartText                          // begin editing the selected element's label, or the attribute its kind edits
 	ActPlacing                            // remember the palette's vertex kind
 	ActChooseEdge                         // choose the palette's edge kind for new edges, or unchoose it
 	ActMoveDrag                           // move the dragged vertices with the pointer
 	ActPan                                // move the viewport with the pointer
 	ActTab                                // select the next vertex
+	ActLinkNext                           // choose the next end the edge can join, or with Shift the one before
+	ActLinkPort                           // choose the next port of the vertex the edge starts at, or the one before
 	ActDelete                             // delete the selection
 	ActNudge                              // move the selection by one grid unit
 	ActUndo                               // undo one command
@@ -153,7 +159,7 @@ func (m Machine) Activity() State {
 		return Panning
 	case ViewSelecting:
 		return Selecting
-	case stateNone, Idle, Selecting, Dragging, Connecting, Placing, Panning, EditingText, Resizing:
+	case stateNone, Idle, Selecting, Dragging, Connecting, Placing, Panning, EditingText, Resizing, Linking:
 		return m.state
 	default:
 		return m.state
@@ -165,7 +171,7 @@ func (m Machine) View() bool {
 	switch m.state {
 	case ViewIdle, ViewPanning, ViewSelecting, ViewHeldIdle, ViewHeldPanning:
 		return true
-	case stateNone, Idle, Selecting, Dragging, Connecting, Placing, Panning, EditingText, Resizing,
+	case stateNone, Idle, Selecting, Dragging, Connecting, Placing, Panning, EditingText, Resizing, Linking,
 		HeldIdle, HeldPanning:
 		return false
 	default:
@@ -179,7 +185,7 @@ func (m Machine) Held() bool {
 	switch m.state {
 	case HeldIdle, HeldPanning, ViewHeldIdle, ViewHeldPanning:
 		return true
-	case stateNone, Idle, Selecting, Dragging, Connecting, Placing, Panning, EditingText, Resizing,
+	case stateNone, Idle, Selecting, Dragging, Connecting, Placing, Panning, EditingText, Resizing, Linking,
 		ViewIdle, ViewPanning, ViewSelecting:
 		return false
 	default:
@@ -209,7 +215,7 @@ func (m Machine) Fire(e Event) (Machine, Actions, fsm.Outcome) {
 	case EvEscape, EvBlur, EvTextCancel:
 		next, acts = m.cancel(0)
 		out = fsm.Moved
-	case EvTab, EvDelete, EvNudge, EvUndo, EvRedo, EvStartText, EvType, EvOtherKey:
+	case EvTab, EvDelete, EvNudge, EvUndo, EvRedo, EvStartText, EvType, EvOtherKey, EvLink:
 		next, acts, out = m.key(e)
 	case EvPaletteVertex, EvPaletteEdge:
 		next, acts, out = m.palette(e)
@@ -247,7 +253,7 @@ func (m Machine) hold() (Machine, Actions, fsm.Outcome) {
 	case Idle:
 		next.state = HeldIdle
 		return next, acts, fsm.Moved
-	case stateNone, Selecting, Dragging, Connecting, Placing, Panning, EditingText, Resizing,
+	case stateNone, Selecting, Dragging, Connecting, Placing, Panning, EditingText, Resizing, Linking,
 		ViewPanning, ViewSelecting, HeldIdle, HeldPanning, ViewHeldIdle, ViewHeldPanning:
 		return m, 0, fsm.Invalid
 	default:
@@ -267,7 +273,7 @@ func (m Machine) unhold() (Machine, fsm.Outcome) {
 		m.state = ViewIdle
 	case ViewHeldPanning:
 		m.state = ViewPanning
-	case stateNone, Idle, Selecting, Dragging, Connecting, Placing, Panning, EditingText, Resizing,
+	case stateNone, Idle, Selecting, Dragging, Connecting, Placing, Panning, EditingText, Resizing, Linking,
 		ViewIdle, ViewPanning, ViewSelecting:
 		return m, fsm.Ignored
 	default:
@@ -279,7 +285,7 @@ func (m Machine) unhold() (Machine, fsm.Outcome) {
 // valid reports whether s is a state New or Fire gives.
 func (s State) valid() bool {
 	switch s {
-	case Idle, Selecting, Dragging, Connecting, Placing, Panning, EditingText, Resizing,
+	case Idle, Selecting, Dragging, Connecting, Placing, Panning, EditingText, Resizing, Linking,
 		ViewIdle, ViewPanning, ViewSelecting, HeldIdle, HeldPanning, ViewHeldIdle, ViewHeldPanning:
 		return true
 	case stateNone:
@@ -298,7 +304,7 @@ func (s State) idle() State {
 		return HeldIdle
 	case ViewHeldIdle, ViewHeldPanning:
 		return ViewHeldIdle
-	case stateNone, Idle, Selecting, Dragging, Connecting, Placing, Panning, EditingText, Resizing:
+	case stateNone, Idle, Selecting, Dragging, Connecting, Placing, Panning, EditingText, Resizing, Linking:
 		return Idle
 	default:
 		return Idle
@@ -313,7 +319,7 @@ func (s State) mode(view bool) State {
 			return ViewHeldIdle
 		}
 		return HeldIdle
-	case stateNone, Idle, Selecting, Dragging, Connecting, Placing, Panning, EditingText, Resizing,
+	case stateNone, Idle, Selecting, Dragging, Connecting, Placing, Panning, EditingText, Resizing, Linking,
 		ViewIdle, ViewPanning, ViewSelecting, HeldPanning, ViewHeldPanning:
 		if view {
 			return ViewIdle
@@ -341,7 +347,7 @@ func (m Machine) gesture() bool {
 	case Selecting, Dragging, Connecting, Placing, Panning, Resizing,
 		ViewPanning, ViewSelecting, HeldPanning, ViewHeldPanning:
 		return true
-	case stateNone, Idle, EditingText, ViewIdle, HeldIdle, ViewHeldIdle:
+	case stateNone, Idle, EditingText, Linking, ViewIdle, HeldIdle, ViewHeldIdle:
 		return false
 	default:
 		return false
@@ -379,7 +385,7 @@ func (m Machine) press(e Event) (Machine, Actions, fsm.Outcome) {
 		return m.pressHeld(e, acts, HeldPanning)
 	case ViewHeldIdle:
 		return m.pressHeld(e, acts, ViewHeldPanning)
-	case EditingText:
+	case EditingText, Linking:
 		m, acts = m.cancel(acts)
 	case Idle, Connecting, Placing:
 	case stateNone:
@@ -467,7 +473,7 @@ func (m Machine) move() (Machine, Actions, fsm.Outcome) {
 		}
 		m.moved = true
 		return m, 0, fsm.Moved
-	case Idle, EditingText, ViewIdle, HeldIdle, ViewHeldIdle:
+	case Idle, EditingText, Linking, ViewIdle, HeldIdle, ViewHeldIdle:
 		return m, 0, fsm.Ignored
 	case stateNone:
 		return m, 0, fsm.Invalid
@@ -482,7 +488,7 @@ func (m Machine) move() (Machine, Actions, fsm.Outcome) {
 func (m Machine) release() (Machine, Actions, fsm.Outcome) {
 	var acts Actions
 	switch m.state {
-	case Idle, EditingText, ViewIdle, HeldIdle, ViewHeldIdle:
+	case Idle, EditingText, Linking, ViewIdle, HeldIdle, ViewHeldIdle:
 		return m, 0, fsm.Ignored
 	case Dragging:
 		if m.moved {
@@ -513,24 +519,28 @@ func (m Machine) release() (Machine, Actions, fsm.Outcome) {
 // key is a key other than Escape and the zoom keys. During a gesture or
 // label editing keys do nothing: the first would change the document or
 // the selection under the gesture, and the host's input has the keyboard
-// for the second. A key that is no command, and one that would edit a
-// label with no one element to edit, do nothing; in view mode and held,
-// only Tab acts, and what would change the document is refused.
+// for the second. While linking, the keys choose and join (link). A key
+// that is no command, and one that would edit a label or link with no
+// one element to act on, do nothing; in view mode and held, only Tab
+// acts, and what would change the document is refused.
 func (m Machine) key(e Event) (Machine, Actions, fsm.Outcome) {
 	if m.gesture() || m.state == EditingText {
 		return m, 0, fsm.Ignored
 	}
+	if m.state == Linking {
+		return m.link(e)
+	}
 	if e.Kind == EvTab {
 		return m, ActTab, fsm.Moved
 	}
-	if e.Kind == EvOtherKey || (e.Kind == EvStartText || e.Kind == EvType) && !e.One {
+	if e.Kind == EvOtherKey || (e.Kind == EvStartText || e.Kind == EvType || e.Kind == EvLink) && !e.One {
 		return m, 0, fsm.Ignored
 	}
 	switch m.state {
 	case ViewIdle, HeldIdle, ViewHeldIdle:
 		return m, 0, fsm.Rejected
 	case Idle:
-	case stateNone, Selecting, Dragging, Connecting, Placing, Panning, EditingText, Resizing,
+	case stateNone, Selecting, Dragging, Connecting, Placing, Panning, EditingText, Resizing, Linking,
 		ViewPanning, ViewSelecting, HeldPanning, ViewHeldPanning:
 		return m, 0, fsm.Invalid
 	default:
@@ -551,8 +561,34 @@ func (m Machine) key(e Event) (Machine, Actions, fsm.Outcome) {
 		}
 		m.state = EditingText
 		return m, ActStartText, fsm.Moved
+	case EvLink:
+		m.state = Linking
+		return m, ActBeginLink, fsm.Moved
 	case EvOtherKey, EvTab, EvPress, EvMove, EvRelease, EvEscape, EvPaletteVertex, EvPaletteEdge,
 		EvBlur, EvTextDone, EvTextCancel, EvDoubleClick, EvView, EvEdit, EvContext, EvHold, EvUnhold:
+		return m, 0, fsm.Invalid
+	default:
+		return m, 0, fsm.Invalid
+	}
+}
+
+// link is a key while linking: Tab chooses the next end, an arrow the
+// next port to start at, and Enter or Ctrl+Enter joins the end chosen,
+// to Idle; the keys that would change the document or the selection
+// under the link do nothing.
+func (m Machine) link(e Event) (Machine, Actions, fsm.Outcome) {
+	switch e.Kind {
+	case EvTab:
+		return m, ActLinkNext, fsm.Moved
+	case EvNudge:
+		return m, ActLinkPort, fsm.Moved
+	case EvStartText, EvLink:
+		m.state = Idle
+		return m, ActEndLink | ActReset, fsm.Moved
+	case EvDelete, EvUndo, EvRedo, EvType, EvOtherKey:
+		return m, 0, fsm.Ignored
+	case eventNone, EvPress, EvMove, EvRelease, EvEscape, EvPaletteVertex, EvPaletteEdge, EvBlur, EvTextDone,
+		EvTextCancel, EvDoubleClick, EvView, EvEdit, EvContext, EvHold, EvUnhold:
 		return m, 0, fsm.Invalid
 	default:
 		return m, 0, fsm.Invalid
@@ -566,7 +602,7 @@ func (m Machine) palette(e Event) (Machine, Actions, fsm.Outcome) {
 	switch m.state {
 	case ViewIdle, ViewPanning, ViewSelecting, HeldIdle, HeldPanning, ViewHeldIdle, ViewHeldPanning:
 		return m, 0, fsm.Rejected
-	case Idle, Selecting, Dragging, Connecting, Placing, Panning, EditingText, Resizing:
+	case Idle, Selecting, Dragging, Connecting, Placing, Panning, EditingText, Resizing, Linking:
 	case stateNone:
 		return m, 0, fsm.Invalid
 	default:
@@ -603,7 +639,7 @@ func (m Machine) doubleClick(e Event) (Machine, Actions, fsm.Outcome) {
 			return next, acts, fsm.Moved
 		}
 		return m, 0, fsm.Rejected
-	case Idle, Selecting, Dragging, Connecting, Placing, Panning, EditingText, Resizing:
+	case Idle, Selecting, Dragging, Connecting, Placing, Panning, EditingText, Resizing, Linking:
 	case stateNone:
 		return m, 0, fsm.Invalid
 	default:
@@ -663,6 +699,8 @@ func (s State) String() string {
 		return "EditingText"
 	case Resizing:
 		return "Resizing"
+	case Linking:
+		return "Linking"
 	case ViewIdle:
 		return "ViewIdle"
 	case ViewPanning:
@@ -732,6 +770,8 @@ func (k EventKind) String() string {
 		return "Hold"
 	case EvUnhold:
 		return "Unhold"
+	case EvLink:
+		return "Link"
 	default:
 		return invalidName
 	}

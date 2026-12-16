@@ -9,6 +9,7 @@
 # strings.
 internal/xmltext/xmltext.go
 svg/annotation.go
+svg/aria.go
 svg/fold.go
 svg/geom.go
 svg/hit.go
@@ -27,6 +28,7 @@ edit/hostplace.go
 edit/hostselect.go
 edit/icontext.go
 edit/keys.go
+edit/link.go
 edit/pointer.go
 edit/select.go
 edit/gesture/gesture.go

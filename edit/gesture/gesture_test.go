@@ -42,7 +42,7 @@ func TestHoldOutcomes(t *testing.T) {
 	for _, e := range []Event{
 		{Kind: EvPress, Hit: HitVertex}, {Kind: EvPress, Hit: HitBackground}, {Kind: EvPress, Hit: HitPort},
 		{Kind: EvDoubleClick, Hit: HitVertex}, {Kind: EvPaletteVertex}, {Kind: EvPaletteEdge},
-		{Kind: EvDelete}, {Kind: EvNudge}, {Kind: EvUndo}, {Kind: EvRedo}, {Kind: EvStartText, One: true}, {Kind: EvType, One: true},
+		{Kind: EvDelete}, {Kind: EvNudge}, {Kind: EvUndo}, {Kind: EvRedo}, {Kind: EvStartText, One: true}, {Kind: EvType, One: true}, {Kind: EvLink, One: true},
 	} {
 		if next, acts, out := held.Fire(e); out != fsm.Rejected || acts != 0 || next != held {
 			t.Errorf("held, %s: %v acts %b", e.Kind, out, acts)
@@ -104,13 +104,13 @@ func table(t *testing.T) ([]Event, []Machine) {
 // an edit gesture or label editing, which view mode and a hold never do.
 const editWork = ActCommitText | ActCommitDrag | ActEndResize | ActEndConnect | ActPlace | ActRestoreDrag |
 	ActStartDrag | ActStartResize | ActBeginConnect | ActStartText | ActPlacing | ActChooseEdge | ActMoveDrag |
-	ActDelete | ActNudge | ActUndo | ActRedo | ActOpen
+	ActDelete | ActNudge | ActUndo | ActRedo | ActOpen | ActBeginLink | ActLinkNext | ActLinkPort | ActEndLink
 
 // mode is a machine's mode: view or edit, held or not.
 func mode(m Machine) [2]bool { return [2]bool{m.View(), m.Held()} }
 
 // TestModesAreStates: the reachable states are the edit states and view
-// mode's and the hold's own, 15; a mode changes only by a mode event; and
+// mode's and the hold's own, 16; a mode changes only by a mode event; and
 // each view and held state does the work of the edit state it reports as
 // its activity: never an edit, the same where its edit counterpart does
 // only what view mode keeps, and a refusal only where the counterpart
@@ -121,8 +121,8 @@ func TestModesAreStates(t *testing.T) {
 	for _, m := range ms {
 		states[m.state] = true
 	}
-	if len(states) != 15 {
-		t.Errorf("%d states reachable, want 15: %v", len(states), states)
+	if len(states) != 16 {
+		t.Errorf("%d states reachable, want 16: %v", len(states), states)
 	}
 	for _, m := range ms {
 		twin := Machine{state: m.Activity(), moved: m.moved}
@@ -141,7 +141,7 @@ func TestModesAreStates(t *testing.T) {
 			tNext, tActs, tOut := twin.Fire(e)
 			heldPress := m.Held() && e.Kind == EvPress && !e.Pan
 			edits := tActs&editWork != 0 ||
-				tOut == fsm.Moved && (tNext.state == Dragging || tNext.state == Connecting || tNext.state == Placing || tNext.state == Resizing || tNext.state == EditingText)
+				tOut == fsm.Moved && (tNext.state == Dragging || tNext.state == Connecting || tNext.state == Placing || tNext.state == Resizing || tNext.state == EditingText || tNext.state == Linking)
 			if out == fsm.Rejected && !edits && !heldPress {
 				t.Errorf("%s on %s: refused, though %s does only %b with it", e.Kind, m.state, twin.state, tActs)
 			}

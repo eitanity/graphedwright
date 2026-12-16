@@ -65,6 +65,7 @@ def main():
         if "fatal" in out:
             raise SystemExit("page: " + out["fatal"])
         check(out, native, example)
+        keys_and_names(base, s)
         print(f"smoke {toolchain}: ok")
         # The Go host: a page whose only script is the loader, and an
         # editor mounted and driven from Go, which writes its checks.
@@ -99,6 +100,76 @@ def main():
                 os.killpg(p.pid, signal.SIGTERM)
             except ProcessLookupError:
                 pass
+
+
+# The keys a WebDriver action presses, by name.
+TAB, ENTER, CTRL = "\ue004", "\ue007", "\ue009"
+
+
+def press(base, s, *strokes):
+    """Presses keys as the user does, through WebDriver's actions: each
+    stroke is a key, or a tuple of keys held down together."""
+    acts = []
+    for k in strokes:
+        held = k if isinstance(k, tuple) else (k,)
+        acts += [{"type": "keyDown", "value": c} for c in held]
+        acts += [{"type": "keyUp", "value": c} for c in reversed(held)]
+    call(base, "POST", s + "/actions", {"actions": [{"type": "key", "id": "keyboard", "actions": acts}]})
+    call(base, "DELETE", s + "/actions")
+
+
+def run(base, s, script):
+    return call(base, "POST", s + "/execute/sync", {"script": script, "args": []})
+
+
+def found(base, s, css):
+    """The elements a selector finds, as WebDriver references."""
+    return [list(e.values())[0] for e in call(base, "POST", s + "/elements", {"using": "css selector", "value": css})]
+
+
+def named(base, s, css):
+    """The role and the name a screen reader is given for each element
+    a selector finds: the browser's accessibility tree."""
+    return [(call(base, "GET", f"{s}/element/{e}/computedrole"), call(base, "GET", f"{s}/element/{e}/computedlabel")) for e in found(base, s, css)]
+
+
+def keys_and_names(base, s):
+    """Two steps joined by real keys, Tab to select the first, Ctrl+Enter
+    to connect it, Enter to join the end chosen, the status line saying
+    each; then the drawing read as a screen reader reads it, each step
+    and the edge named, and the control, a drawing with none, named by
+    its title alone."""
+    run(base, s, """
+      graphedwright.registerSchema("keys", { vertexKinds: [{ name: "step", title: "Step", shape: "rect", w: 100, h: 40 }],
+        edgeKinds: [{ name: "next", title: "Next", from: ["step"], to: ["step"], arrow: true }] });
+      for (const id of ["keys", "none"]) { const el = document.createElement("div"); el.id = id; el.style.height = "200px"; document.body.appendChild(el); }
+      const g = graphedwright.create(document.getElementById("keys"), { schema: "keys", title: "Plan", desc: "two steps" }).ok;
+      graphedwright.load(g, { schema: "keys", vertices: [{ id: "a", kind: "step", label: "Mix", x: 0, y: 0, placed: true }, { id: "b", kind: "step", label: "Bake", x: 200, y: 0, placed: true }] });
+      window.keysG = g;
+      graphedwright.create(document.getElementById("none"), { schema: "keys", title: "Empty plan" });
+      document.getElementById("keys").focus();
+    """)
+    status = "return document.querySelector('#keys .graphedwright-status').textContent"
+    press(base, s, TAB)
+    selected = run(base, s, status)
+    press(base, s, (CTRL, ENTER))
+    linking = run(base, s, status)
+    press(base, s, ENTER)
+    edges = run(base, s, "return graphedwright.export(window.keysG).ok.edges.map(e => e.from + '>' + e.to)")
+    if (selected, linking, edges) != ("Step: Mix", "connect Step: Mix to Step: Bake", ["a>b"]):
+        raise SystemExit(f"joined by keys: status {selected!r} then {linking!r}, edges {edges}")
+    # Firefox gives graphics-document as a document and graphics-symbol
+    # as an image, as the Graphics Accessibility API Mappings map them.
+    want = {
+        "#keys svg.graphedwright": [("document", "Plan")],
+        "#keys g.vertex": [("image", "Step: Mix"), ("image", "Step: Bake")],
+        "#keys g.edge": [("image", "Next, from Mix to Bake")],
+        "#none svg.graphedwright": [("document", "Empty plan")],
+        "#none g.vertex, #none g.edge": [],
+    }
+    got = {css: named(base, s, css) for css in want}
+    if got != want:
+        raise SystemExit(f"the drawing as a screen reader reads it: {got}")
 
 
 def check(out, native, example):

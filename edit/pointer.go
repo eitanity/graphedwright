@@ -248,15 +248,22 @@ func (e *Editor) endConnect(p gw.Point, shift bool) error {
 	case svg.EdgeHit, svg.Background:
 		return nil
 	}
+	return e.connect(from, port, hit.Vertex, toPort, kind)
+}
+
+// connect adds an edge between two vertices' ports, or the vertices
+// where a port is None, of the kind chosen, or of the first kind that
+// joins them when none is.
+func (e *Editor) connect(from gw.VertexIndex, port gw.PortIndex, to gw.VertexIndex, toPort gw.PortIndex, kind gw.KindIndex) error {
 	if kind == gw.None {
-		kind = e.edgeKindFor(from, hit.Vertex)
+		kind = e.edgeKindFor(from, to)
 		if kind == gw.None {
 			return ErrNoEdgeKind
 		}
 	} else {
-		kind = e.itemKindFor(kind, from, hit.Vertex)
+		kind = e.itemKindFor(kind, from, to)
 	}
-	return e.apply(gw.Command{Op: gw.AddEdge, Kind: kind, From: from, To: hit.Vertex, FromPort: port, ToPort: toPort})
+	return e.apply(gw.Command{Op: gw.AddEdge, Kind: kind, From: from, To: to, FromPort: port, ToPort: toPort})
 }
 
 // joins reports whether an edge can join two vertices' kinds: of the

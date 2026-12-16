@@ -37,5 +37,5 @@ func (e *Editor) EditLabel(v gw.VertexIndex) error {
 	}
 	e.clearSelection()
 	e.selV = push(e.selV, v)
-	return e.fire(gesture.Event{Kind: gesture.EvStartText, One: true}, input{ev: Event{Kind: Key, Key: "Enter"}})
+	return e.fire(gesture.Event{Kind: gesture.EvStartText, One: true}, input{ev: Event{Kind: Key, Key: keyEnter}})
 }

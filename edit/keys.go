@@ -9,9 +9,10 @@ import (
 )
 
 // key handles a key press: Delete, the arrows, undo and redo, Enter or
-// F2 and a printable character to edit a label, Escape and Tab, and
-// with Ctrl, = or + to zoom in, - to zoom out and 0 to fit the drawing.
-// The zoom keys act in any state; the gesture machine decides the rest.
+// F2 and a printable character to edit a label, Ctrl+Enter to connect
+// by key (link.go), Escape and Tab, and with Ctrl, = or + to zoom in, -
+// to zoom out and 0 to fit the drawing. The zoom keys act in any state;
+// the gesture machine decides the rest.
 func (e *Editor) key(ev Event) error {
 	if ev.Modifiers&Ctrl != 0 {
 		switch ev.Key {
@@ -38,9 +39,24 @@ func (e *Editor) key(ev Event) error {
 		e.Unfocus()
 		e.layout = true
 	}
+	kind := keyKind(ev)
+	if kind == gesture.EvLink {
+		one, err := e.linkable()
+		if err != nil {
+			return err
+		}
+		return e.fire(gesture.Event{Kind: kind, One: one}, input{ev: ev})
+	}
 	v, x, one := e.one()
-	return e.fire(gesture.Event{Kind: keyKind(ev), One: one, NoText: one && e.noText(v, x)}, input{ev: ev})
+	return e.fire(gesture.Event{Kind: kind, One: one, NoText: one && e.noText(v, x)}, input{ev: ev})
 }
+
+// The names of keys the editor reads in more than one place.
+const (
+	keyEnter = "Enter"
+	keyLeft  = "ArrowLeft"
+	keyUp    = "ArrowUp"
+)
 
 // keyKind is the gesture machine's name for a key press.
 func keyKind(ev Event) gesture.EventKind {
@@ -52,7 +68,7 @@ func keyKind(ev Event) gesture.EventKind {
 		return gesture.EvTab
 	case "Delete", "Backspace":
 		return gesture.EvDelete
-	case "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown":
+	case keyLeft, "ArrowRight", keyUp, "ArrowDown":
 		return gesture.EvNudge
 	case "z", "Z":
 		if ctrl && ev.Modifiers&Shift != 0 {
@@ -65,7 +81,10 @@ func keyKind(ev Event) gesture.EventKind {
 		if ctrl {
 			return gesture.EvRedo
 		}
-	case "Enter", "F2":
+	case keyEnter, "F2":
+		if ev.Key == keyEnter && ctrl {
+			return gesture.EvLink
+		}
 		return gesture.EvStartText
 	}
 	if printable(ev.Key) && !ctrl {
@@ -137,11 +156,11 @@ func (e *Editor) deleteSelection() error {
 // direction.
 func (e *Editor) nudgeKey(key string) error {
 	switch key {
-	case "ArrowLeft":
+	case keyLeft:
 		return e.nudge(-e.grid, 0)
 	case "ArrowRight":
 		return e.nudge(e.grid, 0)
-	case "ArrowUp":
+	case keyUp:
 		return e.nudge(0, -e.grid)
 	case "ArrowDown":
 		return e.nudge(0, e.grid)

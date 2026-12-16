@@ -35,6 +35,7 @@ const (
 	undoAll       // Ctrl-Z until nothing is left, then Ctrl-Y until nothing is left
 	secondary     // a secondary-button press on a, which starts nothing
 	keys          // a context request from the keyboard, on the selection
+	back          // Shift+Tab, which steps a link back
 )
 
 // step is one thing the host can do.
@@ -85,7 +86,9 @@ func hostSteps(k gesture.EventKind) []step {
 		return ss
 	case gesture.EvMove:
 		return []step{{k, 0, plain}, {k, 0, second}}
-	case gesture.EvRelease, gesture.EvEscape, gesture.EvTab, gesture.EvDelete, gesture.EvNudge,
+	case gesture.EvTab:
+		return []step{{k, 0, plain}, {k, 0, back}}
+	case gesture.EvRelease, gesture.EvEscape, gesture.EvDelete, gesture.EvNudge, gesture.EvLink,
 		gesture.EvUndo, gesture.EvRedo, gesture.EvStartText, gesture.EvType, gesture.EvOtherKey,
 		gesture.EvPaletteVertex, gesture.EvPaletteEdge, gesture.EvBlur, gesture.EvTextDone,
 		gesture.EvTextCancel, gesture.EvView, gesture.EvEdit, gesture.EvHold, gesture.EvUnhold:
@@ -422,7 +425,7 @@ func (w *world) event(st step) (edit.Event, bool) {
 			return w.press(w.on("a", atA, 60, 18), 0, 0), true
 		case secondary:
 			return w.press(w.on("a", atA, 0, 0), 2, 0), true
-		case plain, second, undoAll, keys:
+		case plain, second, undoAll, keys, back:
 		}
 		p, ok := w.hitPoint(st.hit)
 		return w.press(p, 0, 0), ok
@@ -447,7 +450,12 @@ func (w *world) event(st step) (edit.Event, bool) {
 	case gesture.EvEscape:
 		return edit.Event{Kind: edit.Key, Key: "Escape"}, true
 	case gesture.EvTab:
+		if st.how == back {
+			return edit.Event{Kind: edit.Key, Key: "Tab", Modifiers: edit.Shift}, true
+		}
 		return edit.Event{Kind: edit.Key, Key: "Tab"}, true
+	case gesture.EvLink:
+		return edit.Event{Kind: edit.Key, Key: "Enter", Modifiers: edit.Ctrl}, true
 	case gesture.EvDelete:
 		return edit.Event{Kind: edit.Key, Key: "Delete"}, true
 	case gesture.EvNudge:
@@ -675,6 +683,8 @@ func (st step) String() string {
 		b.WriteString("secondary-")
 	case keys:
 		b.WriteString("keyboard ")
+	case back:
+		b.WriteString("Shift-")
 	case plain, handle, second:
 	}
 	b.WriteString(st.kind.String())
