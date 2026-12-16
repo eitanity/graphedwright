@@ -92,10 +92,12 @@ func TestNotedExamplesClear(t *testing.T) {
 // to Idle in Edit mode, are routed below Edit mode's box, which holds
 // what is in it and not the routes between them; the note beside Edit
 // mode stands below it, in their way, and the detour round it takes
-// both in lanes along the top.
+// both in lanes along the top. Left to right, TextDone's detour comes
+// back into Idle level with its end, beside the column of PaletteVertex's
+// dummies out of Idle, which its order there does not see.
 var knownNotedAlong = map[string][][2]gw.ID{
 	"diamond 0":       {{"e4", "e5"}, {"e5", "e4"}},
-	"state-machine 0": {{"t14", "t15"}, {"t15", "t14"}},
+	"state-machine 0": {{"t9", "t14"}},
 	"state-machine 1": {{"t14", "t15"}, {"t15", "t14"}},
 }
 

@@ -544,7 +544,7 @@ func (l *Layouter) setDetour(d *gw.Document, e gw.EdgeIndex, w drawn, m int) {
 		bs.Set(k, gw.Point{X: x, Y: y})
 	}
 	bs.Keep(m)
-	l.route[e] = bs
+	l.route[e], l.spare[e] = bs, false
 	// The first and last corners are level with the ends, and so is the
 	// next where the leg from one runs level; a detour of fewer than four
 	// keeps the corners between to neither.

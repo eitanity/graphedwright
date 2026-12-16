@@ -241,6 +241,7 @@ type Layouter struct {
 	sideN    []int32   // the level's ends spread along each side of a vertex, by 2*vertex, plus 1 for the side facing on (endroom.go)
 	spread   []float64 // how far off the middle of its side the ends at an edge's end spread, by 2*edge+end; 0 for none
 	lvl      []int32   // the bends of an edge's route level with an end, by 2*edge+end: 4 times where they start, plus how many; 0 for none (levelEnds)
+	spare    []bool    // an edge's route is one column across the flow kept with jogSpare points after it, for jogs at its ends (levelEnds)
 	dt       *detour   // the working arrays of the detours round what a route would cross
 	n        int       // nodes in the layered graph
 	s        int       // segments
@@ -291,7 +292,7 @@ func NewBudget(caps gw.Caps, perEdge int) *Layouter {
 		dFirst: make([]int32, caps.Edges), dN: make([]int32, caps.Edges), eLevel: make([]gw.VertexIndex, caps.Edges),
 		route: make([]gw.BendWriter, caps.Edges), rOff: make([]int32, caps.Edges), rLen: make([]int32, caps.Edges),
 		zAt: make([]float64, 2*caps.Edges), zIdx: make([]int32, 2*caps.Edges), zGap: make([]int32, 2*caps.Edges), zY0: make([]float64, 2*caps.Edges), zY1: make([]float64, 2*caps.Edges), zRt: make([]int32, 2*caps.Edges), zHi: make([]bool, 2*caps.Edges),
-		lvl: make([]int32, 2*caps.Edges), sideN: make([]int32, 2*caps.Vertices), spread: make([]float64, 2*caps.Edges),
+		lvl: make([]int32, 2*caps.Edges), spare: make([]bool, caps.Edges), sideN: make([]int32, 2*caps.Vertices), spread: make([]float64, 2*caps.Edges),
 		dt: newDetour(caps.Vertices), noteAt: make([]int32, caps.Vertices),
 	}
 }
@@ -332,6 +333,7 @@ func (l *Layouter) Run(d *gw.Document, opts Options) (Result, error) {
 	l.rev = l.rev[:0]
 	clear(l.route)
 	clear(l.lvl)
+	clear(l.spare)
 	for i := range l.zRt {
 		l.zRt[i] = -1
 	}
@@ -497,6 +499,7 @@ func (l *Layouter) placeBends(d *gw.Document) {
 			l.setLevel(gw.EdgeIndex(i), 1, src+n-2, 2)
 		}
 		l.uprightEnds(d, gw.EdgeIndex(i), w, src, n, all) //nolint:gosec // bounded by the capacity
+		all = l.keepSpare(i, w, all)
 		w.Keep(all)
 	}
 }
@@ -530,6 +533,10 @@ func (l *Layouter) levelEnds(d *gw.Document) {
 	for i := range d.EdgeSlots() {
 		w := l.route[i]
 		e := d.Edge(gw.EdgeIndex(i)) //nolint:gosec // bounded by the capacity
+		if l.spare[i] {
+			l.jogs(d, gw.EdgeIndex(i), w) //nolint:gosec // bounded by the capacity
+			continue
+		}
 		if d.Kinds().Edge(e.Kind()).Route() == gw.Straight {
 			continue
 		}
@@ -553,6 +560,114 @@ func (l *Layouter) levelEnds(d *gw.Document) {
 		}
 	}
 	clear(l.route)
+}
+
+// jogSpare is the room a route of dummies reserves past its own for a
+// jog at each end: two bends each (jogs).
+const jogSpare = 4
+
+// keepSpare keeps the jogSpare points reserved after edge i's route of
+// all points, copies of its last, when the route is one column across
+// the flow that no bend is set level with an end in, for jogs at its
+// ends once where they are drawn is known (levelEnds); and returns how
+// many points to keep.
+func (l *Layouter) keepSpare(i int, w gw.BendWriter, all int) int {
+	if all == 0 || w.Len() < all+jogSpare || l.lvl[2*i] != 0 || l.lvl[2*i+1] != 0 {
+		return all
+	}
+	col := l.acrossOf(w.At(0))
+	// bound: the route's points
+	for j := 1; j < all; j++ {
+		if l.acrossOf(w.At(j)) != col {
+			return all
+		}
+	}
+	last := w.At(all - 1)
+	for j := range jogSpare {
+		w.Set(all+j, last)
+	}
+	l.spare[i] = true
+	return all + jogSpare
+}
+
+// jogs gives edge e's route, one column across the flow with jogSpare
+// points kept after it (keepSpare), a jog at each end it meets aslant
+// (aslant): two bends, halfway between the column's end and the side,
+// that step across to where the end is drawn; and lets the spare points
+// not used go. A straight edge, whose ends are not spread, takes none.
+func (l *Layouter) jogs(d *gw.Document, e gw.EdgeIndex, w gw.BendWriter) {
+	m := w.Len() - jogSpare
+	if m < 1 {
+		return
+	}
+	col := l.acrossOf(w.At(0))
+	k := m
+	if d.Kinds().Edge(d.Edge(e).Kind()).Route() == gw.Straight {
+		w.Keep(k) // its ends are not spread
+		return
+	}
+	if across, flow, ok := l.aslant(d, e, 1, col, w.At(m-1)); ok {
+		w.Set(k, l.flowPoint(col, flow))
+		w.Set(k+1, l.flowPoint(across, flow))
+		k += 2
+	}
+	if across, flow, ok := l.aslant(d, e, 0, col, w.At(0)); ok {
+		w.Move(2, 0, k)
+		w.Set(0, l.flowPoint(across, flow))
+		w.Set(1, l.flowPoint(col, flow))
+		k += 2
+	}
+	w.Keep(k)
+}
+
+// aslant reports whether a column of bends at col, its point next to
+// end end of edge e at p, meets that end aslant: the end is spread along
+// its side among others, and the column stands within their spread, off
+// the side's middle and off the end. It gives where the end is drawn
+// across the flow, and along it halfway between p and the side, where a
+// jog to the end runs. A container's end, which its runs inside reach,
+// is left.
+func (l *Layouter) aslant(d *gw.Document, e gw.EdgeIndex, end int, col float64, p gw.Point) (across, flow float64, ok bool) {
+	ed := d.Edge(e)
+	v := d.Vertex(ed.From())
+	if end == 1 {
+		v = d.Vertex(ed.To())
+	}
+	_, n := d.EndSlot(e, end == 1)
+	if n < 2 || d.Kinds().Vertex(v.Kind()).Container() {
+		return 0, 0, false
+	}
+	c, side, deep := v.Pos(), v.Size().H, v.Size().W
+	if l.down {
+		side, deep = v.Size().W, v.Size().H
+	}
+	mid, at := l.acrossOf(c), l.flowOf(c)
+	spread := float64(float64(n-1)/2) * math.Min(gw.EndGap, side/float64(n+1))
+	across = mid + d.EndOffset(e, end == 1)
+	if col == mid || col == across || math.Abs(col-mid) > spread || l.flowOf(p) == at {
+		return 0, 0, false
+	}
+	near := at - float64(deep/2)
+	if l.flowOf(p) > at {
+		near = at + float64(deep/2)
+	}
+	return across, (l.flowOf(p) + near) / 2, true
+}
+
+// flowOf is a point's place along the flow.
+func (l *Layouter) flowOf(p gw.Point) float64 {
+	if l.down {
+		return p.Y
+	}
+	return p.X
+}
+
+// flowPoint is the point at a place across the flow and one along it.
+func (l *Layouter) flowPoint(across, flow float64) gw.Point {
+	if l.down {
+		return gw.Point{X: across, Y: flow}
+	}
+	return gw.Point{X: flow, Y: across}
 }
 
 // withRuns puts edge e's inside runs round the bends its dummies gave it,
@@ -628,11 +743,7 @@ func (l *Layouter) bends(d *gw.Document, c gw.VertexIndex, ox, oy float64, opts 
 		if l.dN[i] == 0 && src+dst+ns+nt+zt == 0 {
 			continue
 		}
-		all := d.ReserveBends(gw.EdgeIndex(i), src+ns+zs+2*int(l.dN[i])+zt+nt+dst) //nolint:gosec // bounded by the capacity
-		if !all.Valid() && zs+zt > 0 {
-			zs, zt = 0, 0                                                       // no room for the uprights: the route without them
-			all = d.ReserveBends(gw.EdgeIndex(i), src+ns+2*int(l.dN[i])+nt+dst) //nolint:gosec // bounded by the capacity
-		}
+		all, zs, zt := l.reserve(d, i, g, src, ns, zs, zt, nt, dst)
 		if !all.Valid() {
 			continue
 		}
@@ -649,6 +760,44 @@ func (l *Layouter) bends(d *gw.Document, c gw.VertexIndex, ox, oy float64, opts 
 		l.rOff[i], l.rLen[i] = int32(src), int32(n) //nolint:gosec // bounded by the budget
 		l.middle(i, g, ox, oy, all, src, ns, zs, zt)
 	}
+}
+
+// reserve reserves edge i's route: src and dst points for its runs
+// inside containers, ns and nt for its ends' pairs, zs and zt for its
+// uprights and two for each dummy; with jogSpare more for a column of
+// dummies alone, which may take a jog at an end (levelEnds), where the
+// slab has room; and without the uprights where it has no room for
+// them, which it returns as kept.
+func (l *Layouter) reserve(d *gw.Document, i int, g float64, src, ns, zs, zt, nt, dst int) (gw.BendWriter, int, int) {
+	e, dummies := gw.EdgeIndex(i), 2*int(l.dN[i]) //nolint:gosec // bounded by the capacity
+	if src+ns+zs+zt+nt+dst == 0 && l.column(i, g) {
+		if all := d.ReserveBends(e, dummies+jogSpare); all.Valid() {
+			return all, zs, zt
+		}
+	}
+	all := d.ReserveBends(e, src+ns+zs+dummies+zt+nt+dst)
+	if !all.Valid() && zs+zt > 0 {
+		zs, zt = 0, 0 // no room for the uprights: the route without them
+		all = d.ReserveBends(e, src+ns+dummies+nt+dst)
+	}
+	return all, zs, zt
+}
+
+// column reports whether edge i's dummies, of which it has some, stand
+// in one column across the flow as dummyBends writes them, on the grid
+// g, so that its route is that column alone.
+func (l *Layouter) column(i int, g float64) bool {
+	if l.dN[i] == 0 {
+		return false
+	}
+	at := math.Round(l.y[l.dFirst[i]]/g) * g
+	// bound: the dummies of one edge, below the budget
+	for t := int32(1); t < l.dN[i]; t++ {
+		if math.Round(l.y[l.dFirst[i]+t]/g)*g != at {
+			return false
+		}
+	}
+	return true
 }
 
 // dummyBends writes the bends of edge i's dummies through w from off,

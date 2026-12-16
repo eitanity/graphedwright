@@ -442,22 +442,20 @@ func TestLaidOutExamplesClear(t *testing.T) {
 // middle from one that turns away: t12 runs in along EditingText's
 // middle, level with its end there, and t16's dummies stand at that
 // middle, so are taken to be levelled with its end and passed by; left
-// to right, t10 turns in to Idle across t12's run out, levelled with its
-// end, which its order there does not see; and top to bottom, t4 runs
-// down from press level with its end to an upright far into the gap,
-// and t6 curves across it.
+// to right, t12 runs out of Idle level with its end to its upright far
+// along, and t9's dummies, out of Idle too, stand in a column a grid
+// step from it, which its order there does not see; and top to bottom,
+// t4 runs down from press level with its end to an upright far into the
+// gap, t6 curves across it, and t10's column up out of Pointer gesture
+// stands in the same gap, where t4 curves round to its level run.
 var knownAlong = map[string][][2]gw.ID{
-	"state-machine 0": {{"t10", "t12"}, {"t12", "t16"}, {"t16", "t12"}},
-	"state-machine 1": {{"t6", "t4"}, {"t12", "t16"}, {"t16", "t12"}},
+	"state-machine 0": {{"t9", "t12"}, {"t12", "t16"}, {"t16", "t12"}},
+	"state-machine 1": {{"t6", "t4"}, {"t4", "t10"}, {"t10", "t4"}, {"t12", "t16"}, {"t16", "t12"}},
 }
 
 // knownTexts are the reports of the text check (edgeTextsClear) in the
-// examples laid out afresh, by their start, that are let be: top to
-// bottom, t12's run out of Idle, levelled with its end, stands next to
-// t10's upright, with no room between for t10's label turned along it.
-var knownTexts = map[string][]string{
-	"state-machine 1": {`state-machine 1: the label "Release / finish" of edge t10 crosses edge t12`},
-}
+// examples laid out afresh, by their start, that are let be: none.
+var knownTexts = map[string][]string{}
 
 // knownReports fails the test for each report not begun by one of the
 // known, and for each known that begins none, so that the list goes
