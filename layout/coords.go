@@ -2,6 +2,8 @@ package layout
 
 import (
 	"math"
+
+	gw "code.eitanity.com/graphedwright"
 )
 
 // coordinates gives every node a y from its place in the order: a
@@ -10,10 +12,11 @@ import (
 // its target's beside it (note.go), overlaps pushed apart by the gap,
 // placed vertices never moved; then each long edge's dummies brought
 // into one row where they fit; then an x from its layer (placeLayers),
-// which needs the ys for the room the label runs take (climbRoom); then
-// everything snapped to the grid, and each note brought back beside its
-// target.
-func (l *Layouter) coordinates(opts Options) {
+// which needs the ys for the room the label runs take (climbRoom), and
+// the ys snapped to the grid, where the routes will find them, for the
+// room a label needs past the edges beside it (crowdRoom); then the xs
+// snapped to the grid, and each note brought back beside its target.
+func (l *Layouter) coordinates(d *gw.Document, opts Options) {
 	for i := range l.realN {
 		if l.pin[i] {
 			l.y[i] = l.fy[i]
@@ -43,12 +46,16 @@ func (l *Layouter) coordinates(opts Options) {
 	}
 	l.columns(opts.Gap, opts.Grid)
 	l.climbRoom(opts.Grid)
-	l.crowdRoom()
+	for i := range l.realN {
+		if !l.pin[i] {
+			l.y[i] = math.Round(l.y[i]/opts.Grid) * opts.Grid
+		}
+	}
+	l.crowdRoom(d, opts)
 	l.placeLayers(opts)
 	for i := range l.realN {
 		if !l.pin[i] {
 			l.x[i] = math.Round(l.x[i]/opts.Grid) * opts.Grid
-			l.y[i] = math.Round(l.y[i]/opts.Grid) * opts.Grid
 		}
 	}
 	if l.notes {
@@ -61,15 +68,7 @@ func (l *Layouter) coordinates(opts Options) {
 // or the labels between them and the runs beside those in a container
 // (gapRoom), need the room, out to the grid so that snapping keeps it.
 func (l *Layouter) placeLayers(opts Options) {
-	// bound: the layers
-	for k := 0; k < l.layers; k++ {
-		l.lw[k] = 0
-	}
-	for i := range l.n {
-		if l.live(i) {
-			l.lw[l.layer[i]] = math.Max(l.lw[l.layer[i]], l.w[i])
-		}
-	}
+	l.layerWidths()
 	l.lx[0] = l.x0
 	// bound: the layers
 	for k := 1; k < l.layers; k++ {
@@ -83,6 +82,19 @@ func (l *Layouter) placeLayers(opts Options) {
 		l.x[i] = l.lx[l.layer[i]]
 		if i < l.realN && l.pin[i] {
 			l.x[i] = l.fx[i]
+		}
+	}
+}
+
+// layerWidths finds each layer's widest node.
+func (l *Layouter) layerWidths() {
+	// bound: the layers
+	for k := 0; k < l.layers; k++ {
+		l.lw[k] = 0
+	}
+	for i := range l.n {
+		if l.live(i) {
+			l.lw[l.layer[i]] = math.Max(l.lw[l.layer[i]], l.w[i])
 		}
 	}
 }
@@ -247,42 +259,3 @@ func (l *Layouter) fitsAt(v int32, y, gap float64) bool {
 // straightTol is how far within the gap a node moved into a row is
 // taken to fit: the rows are sums of the same sizes in another order.
 const straightTol = 1e-6
-
-// crowdRoom gives a gap twice the room of a labelled edge across it that
-// another edge climbs across at the label's height, left to right (top
-// to bottom no edge has textW): an
-// edge from a dummy beside one layer to a vertex well above or below it
-// in the next, say. The climb takes the middle of the gap, where the
-// label is drawn, and the label is placed along its edge clear of it
-// (svg.PlaceLabels), in the half of the gap at one end or the other.
-func (l *Layouter) crowdRoom() {
-	for s := range l.s {
-		e := l.segE[s]
-		if l.textW[e] == 0 {
-			continue
-		}
-		k := max(l.layer[l.segF[s]], l.layer[l.segT[s]])
-		mid := float64((l.y[l.segF[s]] + l.y[l.segT[s]]) / 2)
-		if l.climbedPast(s, k, mid) {
-			l.lg[k] = math.Max(l.lg[k], 2*l.textW[e])
-		}
-	}
-}
-
-// climbedPast reports whether a segment other than s's edge's, across
-// the gap before layer k, climbs more than a line of text through the
-// band a line of text either side of mid.
-func (l *Layouter) climbedPast(s int, k int32, mid float64) bool {
-	// bound: the level's segments
-	for o := range l.s {
-		a, b := l.layer[l.segF[o]], l.layer[l.segT[o]]
-		if l.segE[o] == l.segE[s] || max(a, b) != k || a-b != 1 && b-a != 1 {
-			continue
-		}
-		y0, y1 := l.y[l.segF[o]], l.y[l.segT[o]]
-		if math.Abs(y1-y0) > labelLine && math.Min(y0, y1) < mid+labelLine && math.Max(y0, y1) > mid-labelLine {
-			return true
-		}
-	}
-	return false
-}

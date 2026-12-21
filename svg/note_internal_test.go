@@ -94,10 +94,11 @@ func TestNotedExamplesClear(t *testing.T) {
 // mode stands below it, in their way, and the detour round it takes
 // both in lanes along the top. Left to right, TextDone's detour comes
 // back into Idle level with its end, beside the column of PaletteVertex's
-// dummies out of Idle, which its order there does not see.
+// dummies out of Idle, which its order there does not see; the two lie
+// on each other for more than 8 units along either.
 var knownNotedAlong = map[string][][2]gw.ID{
 	"diamond 0":       {{"e4", "e5"}, {"e5", "e4"}},
-	"state-machine 0": {{"t9", "t14"}},
+	"state-machine 0": {{"t9", "t14"}, {"t14", "t9"}},
 	"state-machine 1": {{"t14", "t15"}, {"t15", "t14"}},
 }
 

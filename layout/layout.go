@@ -231,6 +231,7 @@ type Layouter struct {
 	rOff     []int32          // where in its route an edge's dummies' bends start, after room for its inside runs
 	rLen     []int32          // and how many there are
 	runs     [insidePts]gw.Point
+	crowd    [crowdMax]int32
 	zAt      []float64 // the x of the upright of an edge's end leg (shallow.go), by 2*edge+end; NaN for none
 	zIdx     []int32   // the legs given uprights, as 2*edge+end, sorted by gap and order
 	zGap     []int32   // and the layer after each one's gap
@@ -1040,7 +1041,7 @@ func (l *Layouter) level(d *gw.Document, opts Options, c gw.VertexIndex) (int, i
 	l.initialOrder()
 	cr := l.reduceCrossings(opts.Sweeps)
 	l.noteOrder()
-	l.coordinates(opts)
+	l.coordinates(d, opts)
 	l.markGapRoom()
 	l.shallowEnds(d, opts)
 	return n, cr, nil

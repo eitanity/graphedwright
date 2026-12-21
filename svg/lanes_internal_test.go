@@ -1038,11 +1038,12 @@ func fanDoc(t *testing.T, f gw.Flow, n int, text string) (*gw.Document, float64)
 	return d, gap
 }
 
-// TestCrowdedGapLabelClear: left to right, a box with edges out to three
-// boxes in the next layer, the middle one labelled: the others climb
-// across the gap at the label's height, in the middle where it is drawn,
-// so the gap is twice the label's room, and the label is placed clear of
-// them. A labelled edge alone, which nothing climbs past, keeps the
+// TestCrowdedGapLabelClear: left to right, a box with curved edges out
+// to three boxes in the next layer, the middle one labelled: the others
+// climb across the gap at the label's height, in the middle where it is
+// drawn, their ends spread beside its own along the box's side, where a
+// layout does not know their order; so the gap is twice the label's
+// room, and the label is placed clear of them. A labelled edge alone, which nothing climbs past, keeps the
 // label's room, as do one that climbs itself past one level, one in a
 // lane, one before a fan in the next gap, and ones above and below a
 // fan; and so does the fan top to bottom, whose labels are beside their
@@ -1111,6 +1112,59 @@ func labelledGap(t *testing.T, boxes int, edges [][2]gw.VertexIndex, text string
 		t.Fatal(err)
 	}
 	return d.Vertex(edges[0][1]).Pos().X - d.Vertex(edges[0][0]).Pos().X
+}
+
+// TestCrowdedGapRoomClear: left to right, a small box with straight
+// edges out to three boxes of different sizes, as a step's outcomes
+// are, the level one and the one far below labelled with their holding
+// times: each label has a place clear of the other edges and of the
+// other label in a gap with less than half as much room again as the
+// wider label's, not twice it; and so have the labels of two edges that
+// climb apart, straight or curved, in the label's room and a climb.
+func TestCrowdedGapRoomClear(t *testing.T) {
+	long, short := strings.Repeat("m", 48), strings.Repeat("m", 46)
+	room := float64(len(long))*defaultCharWidth + 16
+	sizes := []gw.Size{{W: 44, H: 44}, {W: 170, H: 44}, {W: 261, H: 74}, {W: 268, H: 116}}
+	for _, c := range []struct {
+		name   string
+		route  gw.Route
+		most   float64
+		kinds  []gw.KindIndex // the boxes the fan runs to
+		labels []string
+	}{
+		{"outcomes", gw.Straight, 1.5 * room, []gw.KindIndex{1, 2, 3}, []string{"", long, short}},
+		{"two straight", gw.Straight, room + 80, []gw.KindIndex{1, 1}, []string{long, short}},
+		{"two curved", gw.Curve, room + 80, []gw.KindIndex{1, 1}, []string{long, short}},
+	} {
+		schema := gw.Schema{EdgeKinds: []gw.EdgeKind{{Name: "way", Route: c.route}}}
+		for k, size := range sizes {
+			schema.VertexKinds = append(schema.VertexKinds, gw.VertexKind{Name: "box" + strconv.Itoa(k), Shape: gw.Rect, Size: size})
+		}
+		d, err := makeDoc(schema, gw.Caps{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		u := placeVertexAt(t, d, gw.Point{})
+		wide := 0.0
+		for k, kind := range c.kinds {
+			ch, err := d.Apply(gw.Command{Op: gw.AddVertex, Kind: kind})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := d.Apply(gw.Command{Op: gw.AddEdge, From: u, To: ch.Vertices[0], FromPort: gw.None, ToPort: gw.None, Text: c.labels[k]}); err != nil {
+				t.Fatal(err)
+			}
+			wide = math.Max(wide, sizes[kind].W)
+		}
+		if _, err := layout.New(d.Caps()).Run(d, layout.Options{All: true}); err != nil {
+			t.Fatal(err)
+		}
+		if gap := d.Vertex(1).Pos().X - d.Vertex(u).Pos().X - sizes[0].W/2 - wide/2; gap > c.most {
+			t.Errorf("%s: the gap has room %v, want at most %v", c.name, gap, c.most)
+		}
+		PlaceLabels(d)
+		edgeTextsClear(t, c.name, d)
+	}
 }
 
 // TestRunInOffSide: a straight edge from outside a zone to a member with

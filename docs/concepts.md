@@ -244,7 +244,9 @@ The layout (`layout.Layouter`) is layered:
    bottom), or further where a wide node needs it, or, left to right,
    the label or stereotype of an edge drawn in the gap between them
    (twice as wide for a right-angled edge, whose text is on the half
-   past its turn), or where edges have far to go across the flow in the
+   past its turn), or the room in which that label has a place clear of
+   the edges that climb past it in the gap, as the others of a fan do
+   (at most twice the label's), or where edges have far to go across the flow in the
    room between them (uprights, below), or, in either flow, for a label
    run (below), or, in a container, for the runs that come along a gap
    a label is drawn in (below). Within a layer, vertices are
