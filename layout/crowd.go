@@ -385,7 +385,7 @@ func (l *Layouter) gapEnds(o int, k int32) (before, after int32) {
 // of bends each is given, a label run or one that clears its band
 // (runPairs); for a segment of a long edge, from one end to the other,
 // a dummy's bend at its band's side, and a vertex with the pair that
-// clears its band, if it needs one.
+// clears its band, if it needs one; all in the frame.
 func (l *Layouter) rawRoute(d *gw.Document, o int, k int32, g float64, raw *[crowdRaw]gw.Point) int {
 	i := int(l.segE[o])
 	route := d.Kinds().Edge(d.Edge(gw.EdgeIndex(i)).Kind()).Route() //nolint:gosec // bounded by the capacity
@@ -399,11 +399,11 @@ func (l *Layouter) rawRoute(d *gw.Document, o int, k int32, g float64, raw *[cro
 	raw[0] = l.endAt(l.eFrom[i], l.eTo[i], route)
 	n := 1
 	if sOK {
-		raw[n], raw[n+1] = sIn, sOut
+		raw[n], raw[n+1] = l.framed(sIn), l.framed(sOut)
 		n += 2
 	}
 	if tOK {
-		raw[n], raw[n+1] = tOut, tIn
+		raw[n], raw[n+1] = l.framed(tOut), l.framed(tIn)
 		n += 2
 	}
 	raw[n] = l.endAt(l.eTo[i], l.eFrom[i], route)
@@ -433,11 +433,18 @@ func (l *Layouter) rawEnd(end, toward int32, g float64, route gw.Route, raw *[cr
 		raw[n] = at
 		return n + 1
 	case last:
-		raw[n], raw[n+1], raw[n+2] = out, in, at
+		raw[n], raw[n+1], raw[n+2] = l.framed(out), l.framed(in), at
 	default:
-		raw[n], raw[n+1], raw[n+2] = at, in, out
+		raw[n], raw[n+1], raw[n+2] = at, l.framed(in), l.framed(out)
 	}
 	return n + 3
+}
+
+// framed is a point of the level's axes, as a pair of bends is given,
+// in the frame.
+func (l *Layouter) framed(p gw.Point) gw.Point {
+	x, y := l.swap(p.X, p.Y)
+	return gw.Point{X: x, Y: y}
 }
 
 // endAt is where a route leaves vertex end toward node toward: its

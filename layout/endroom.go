@@ -180,7 +180,10 @@ func (l *Layouter) pushOn(u int32, way int, gap float64) {
 	// bound: the nodes of one layer
 	for q := p + int32(way); q >= l.keys[k] && q < l.keys[k+1]; q += int32(way) { //nolint:gosec // -1 or 1
 		a, b := l.order[q-int32(way)], l.order[q] //nolint:gosec // -1 or 1
-		room := float64(l.h[a]/2) + gap + float64(l.h[b]/2)
+		room := float64(l.h[a]/2) + gap + float64(l.h[b]/2) + l.flankOf(a)
+		if way < 0 {
+			room += l.flankOf(b) - l.flankOf(a)
+		}
 		if float64(way)*(l.y[b]-l.y[a]) >= room-straightTol || l.isFixed(b) {
 			return
 		}

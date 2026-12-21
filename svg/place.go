@@ -14,9 +14,9 @@ import (
 // it there (gw.Document.SetLabelAt), so that every drawing of the
 // layout, and its hit test, finds it there without searching. A label
 // clear at its middle stays there; one clear nowhere goes where it
-// crosses fewest, if that is fewer than at its middle, a vertex counted
-// as placeVertex lines: a label across a line is read, one on a box
-// hides it.
+// crosses fewest, if that is fewer than at its middle, a vertex, and a
+// vertex's name drawn outside its shape, counted as placeVertex lines: a
+// label across a line is read, one on a box or a text hides it.
 // A lane's label, at its lane's point, and an orthogonal edge's on its
 // own last leg, are not moved.
 
@@ -50,18 +50,40 @@ const PlaceEdges = 128
 // put. It keeps nothing of its own and allocates nothing. A document
 // with more than PlaceEdges edges, or locked (gw.Document.SetLabelAt),
 // is left as it is.
-func PlaceLabels(d *gw.Document) {
+func PlaceLabels(d *gw.Document) { PlaceLabelsWith(d, Options{}) }
+
+// PlaceLabelsWith is PlaceLabels for a drawing rendered with the
+// annotations of opts, its VertexNotes and EdgeNotes: an edge's
+// annotation is placed with its label, or alone where the edge has no
+// label, where neither crosses anything; and the annotation drawn under
+// a name outside its shape (gw.LabelBelow) is kept clear as the name
+// is. Nothing else of opts is read: the texts are measured at the
+// default character width and font size.
+func PlaceLabelsWith(d *gw.Document, opts Options) {
 	if d.EdgeSlots() > PlaceEdges {
 		return
 	}
 	for i := range d.EdgeSlots() {
 		e := gw.EdgeIndex(i) //nolint:gosec // bounded by PlaceEdges
-		if d.EdgeLabelRunes(e) == 0 {
+		if d.EdgeLabelRunes(e) == 0 && noteOf(opts.EdgeNotes, i).Text == "" {
 			continue // a deleted edge's label is refused its place by SetLabelAt
 		}
 		w := wayOf(d, e)
-		move(d, e, crossings(d, e, drawnLabel(d, e, &w, w.middle(w.route))))
+		move(d, e, &opts, textCrossings(d, e, &opts, &w, w.middle(w.route)))
 	}
+}
+
+// textCrossings is how many things the texts of edge e cross, drawn at
+// mid on its way w: its label, and its annotation in opts.
+func textCrossings(d *gw.Document, e gw.EdgeIndex, opts *Options, w *way, mid gw.Point) int {
+	n := 0
+	if d.EdgeLabelRunes(e) > 0 {
+		n = crossings(d, e, opts, drawnLabel(d, e, w, mid))
+	}
+	if note := noteOf(opts.EdgeNotes, int(e)).Text; note != "" {
+		n += crossings(d, e, opts, edgeNoteBox(w, mid, note))
+	}
+	return n
 }
 
 // move tries edge e's label, which crosses c things where it is, at
@@ -70,7 +92,7 @@ func PlaceLabels(d *gw.Document) {
 // own side and then the other, and keeps the first that crosses
 // nothing, or failing that the first that crosses fewest, if fewer than
 // c; where c is 0 it stays.
-func move(d *gw.Document, e gw.EdgeIndex, c int) {
+func move(d *gw.Document, e gw.EdgeIndex, opts *Options, c int) {
 	w := wayOf(d, e)
 	if w.n > 1 || w.ownLeg {
 		return
@@ -88,7 +110,7 @@ func move(d *gw.Document, e gw.EdgeIndex, c int) {
 			if t < placeEnds || t > 1-placeEnds {
 				continue
 			}
-			if n, flip := bothSides(d, e, &w, along(w.f, route, w.a, w.through, w.b, t)); n < best {
+			if n, flip := bothSides(d, e, opts, &w, along(w.f, route, w.a, w.through, w.b, t)); n < best {
 				best, bestT = n, t
 				if flip {
 					bestT = -t
@@ -99,14 +121,14 @@ func move(d *gw.Document, e gw.EdgeIndex, c int) {
 	d.SetLabelAt(e, bestT) // refused where none was better: bestT is 0
 }
 
-// bothSides is how many things edge e's label at mid on its way w
-// crosses on its own side of its line, or on the other, flip, where that
+// bothSides is how many things edge e's texts at mid on its way w
+// cross with its label on its own side of its line, or on the other, flip, where that
 // crosses fewer.
-func bothSides(d *gw.Document, e gw.EdgeIndex, w *way, mid gw.Point) (n int, flip bool) {
+func bothSides(d *gw.Document, e gw.EdgeIndex, opts *Options, w *way, mid gw.Point) (n int, flip bool) {
 	w.flip = false
-	n = crossings(d, e, drawnLabel(d, e, w, mid))
+	n = textCrossings(d, e, opts, w, mid)
 	w.flip = true
-	if o := crossings(d, e, drawnLabel(d, e, w, mid)); o < n {
+	if o := textCrossings(d, e, opts, w, mid); o < n {
 		return o, true
 	}
 	return n, false
@@ -138,11 +160,14 @@ func middleT(f frame, bends gw.PointList) float64 {
 }
 
 // crossings counts what box crosses: the routes but edge e's own, the
-// other edges' labels where they now are, and the vertices (vertexCrossings).
-func crossings(d *gw.Document, e gw.EdgeIndex, box gw.Viewport) int {
+// other edges' labels where they now are and their annotations in opts,
+// the vertices (vertexCrossings), and their names outside their shapes
+// (nameCrossings).
+func crossings(d *gw.Document, e gw.EdgeIndex, opts *Options, box gw.Viewport) int {
 	n := 0
 	for i := range d.VertexSlots() {
 		n += vertexCrossings(d, d.Vertex(gw.VertexIndex(i)), box) //nolint:gosec // bounded by the capacity
+		n += nameCrossings(d, gw.VertexIndex(i), opts, box)       //nolint:gosec // bounded by the capacity
 	}
 	for i := range d.EdgeSlots() {
 		o := gw.EdgeIndex(i) //nolint:gosec // bounded by the capacity
@@ -155,6 +180,9 @@ func crossings(d *gw.Document, e gw.EdgeIndex, box gw.Viewport) int {
 			if boxesMeet(box, drawnLabel(d, o, &w, w.middle(route))) {
 				n++
 			}
+		}
+		if note := noteOf(opts.EdgeNotes, i).Text; note != "" && boxesMeet(box, edgeNoteBox(&w, w.middle(route), note)) {
+			n++
 		}
 		if w.crosses(route, box) {
 			n++
@@ -228,6 +256,21 @@ func vertexCrossings(d *gw.Document, v gw.VertexView, box gw.Viewport) int {
 	}
 	if acrossSide(box, vertexBox(v)) {
 		n++
+	}
+	return n
+}
+
+// nameCrossings is what box crossing the name of vertex i drawn outside
+// its shape counts for, and the annotation in opts under it: placeVertex
+// each, as a text on a text hides it.
+func nameCrossings(d *gw.Document, i gw.VertexIndex, opts *Options, box gw.Viewport) int {
+	note := noteOf(opts.VertexNotes, int(i)).Text
+	n := 0
+	if b, ok := nameBox(d, i, note != ""); ok && boxesMeet(box, b) {
+		n += placeVertex
+	}
+	if b, ok := vertexNoteBox(d, i, note); ok && boxesMeet(box, b) {
+		n += placeVertex
 	}
 	return n
 }

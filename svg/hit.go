@@ -30,7 +30,8 @@ type Hit struct {
 
 // HitTest names the element drawn at a document point, from the same
 // geometry Render draws: a port's circle first, then the vertex drawn
-// last, its outline band when it has no ports or its box, then an edge
+// last, its outline band when it has no ports or its box, or its name
+// where that is drawn outside its shape, then an edge
 // within the tolerance of its path or on its label's text, then the
 // container drawn uppermost whose box holds the point, else the
 // background. What is not drawn is not hit: a vertex hidden in a fold,
@@ -41,6 +42,9 @@ func HitTest(d *gw.Document, p gw.Point) Hit {
 		return h
 	}
 	if h, ok := hitVertex(d, p); ok {
+		return h
+	}
+	if h, ok := hitName(d, p); ok {
 		return h
 	}
 	for i := d.EdgeSlots() - 1; i >= 0; i-- {

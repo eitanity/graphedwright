@@ -409,7 +409,7 @@ func (h *Handle) relayout(o layout.Options, flow string) (layout.Result, error) 
 	if err != nil {
 		return layout.Result{}, err
 	}
-	svg.PlaceLabels(h.d)
+	svg.PlaceLabelsWith(h.d, svg.Options{VertexNotes: h.notesV, EdgeNotes: h.notesE})
 	h.fitView()
 	h.renderAll()
 	return res, nil

@@ -122,9 +122,9 @@ func (l *Layouter) besideOff(v int32, gap float64) float64 {
 	u := l.toward(v)
 	off := float64(l.h[u]/2) + gap + float64(l.h[v]/2)
 	if l.pos[v] < l.pos[u] {
-		return -off
+		return -off - l.flankOf(v)
 	}
-	return off
+	return off + l.flankOf(u)
 }
 
 // besideNotes moves the notes of layer lo to hi beside their targets,

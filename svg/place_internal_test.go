@@ -269,7 +269,7 @@ func TestPlaceLabels(t *testing.T) {
 		if o := c.build(d); o != 0 {
 			e = o
 		}
-		if crossings(d, e, EdgeLabelBox(d, e)) != 0 {
+		if crossings(d, e, &Options{}, EdgeLabelBox(d, e)) != 0 {
 			t.Errorf("%s: counted", c.name)
 		}
 		PlaceLabels(d)
@@ -287,7 +287,7 @@ func TestPlaceLabels(t *testing.T) {
 	}
 	placeEdge(t, d, gw.Point{X: 215, Y: 250}, gw.Point{X: 215, Y: 700}, 0, "")
 	PlaceLabels(d)
-	if at := d.Edge(w).LabelAt(); at != 0 || crossings(d, w, EdgeLabelBox(d, w)) == 0 {
+	if at := d.Edge(w).LabelAt(); at != 0 || crossings(d, w, &Options{}, EdgeLabelBox(d, w)) == 0 {
 		t.Errorf("a label on its own last leg, crossed: moved to %v", at)
 	}
 
@@ -411,7 +411,7 @@ func TestPlaceLabelsContainers(t *testing.T) {
 		{"over the title", gw.Viewport{X: title.X + 2, Y: title.Y + 4, W: 10, H: 10}, placeVertex},
 		{"right of the title", gw.Viewport{X: title.X + title.W + 1, Y: title.Y + 4, W: 10, H: 10}, 0},
 	} {
-		if n := crossings(d, e, c.box); n != c.want {
+		if n := crossings(d, e, &Options{}, c.box); n != c.want {
 			t.Errorf("%s: %d crossings, want %d", c.name, n, c.want)
 		}
 	}
@@ -421,12 +421,12 @@ func TestPlaceLabelsContainers(t *testing.T) {
 	// padding right of the band is clear of a title too long for it.
 	kd, kz, ke := keywordZoneDoc(t, gw.Point{X: 200, Y: 0}, "kw", "Zone")
 	kt := titleBox(kd, kd.Vertex(kz))
-	if n := crossings(kd, ke, gw.Viewport{X: kt.X + 4*defaultCharWidth + 2, Y: kt.Y + 4, W: 4, H: 10}); n != placeVertex {
+	if n := crossings(kd, ke, &Options{}, gw.Viewport{X: kt.X + 4*defaultCharWidth + 2, Y: kt.Y + 4, W: 4, H: 10}); n != placeVertex {
 		t.Errorf("a box in the title past its label, with a keyword: %d crossings, want %d", n, placeVertex)
 	}
 	ld, lz, le := keywordZoneDoc(t, gw.Point{X: 200, Y: 0}, "", "A title far longer than the zone")
 	lb := vertexBox(ld.Vertex(lz))
-	if n := crossings(ld, le, gw.Viewport{X: lb.X + lb.W - 7, Y: lb.Y + 4, W: 4, H: 10}); n != 0 {
+	if n := crossings(ld, le, &Options{}, gw.Viewport{X: lb.X + lb.W - 7, Y: lb.Y + 4, W: 4, H: 10}); n != 0 {
 		t.Errorf("a box right of the band under a long title: %d crossings, want 0", n)
 	}
 

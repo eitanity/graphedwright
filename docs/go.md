@@ -189,6 +189,11 @@ one without positions, does it too:
 svg.PlaceLabels(d) // after each layout, or once a document is read
 ```
 
+A drawing rendered with annotations (`svg.Options.VertexNotes`,
+`EdgeNotes`) is placed with them, `svg.PlaceLabelsWith(d, opts)`: an
+edge's annotation is then kept clear as its label is, and both stay off
+the annotation under a name drawn outside its shape.
+
 It keeps nothing and allocates nothing. Each place tried is tested
 against every other edge, so the work grows as the square of the
 edges: a document with more than `svg.PlaceEdges` (128) edges keeps its
@@ -245,8 +250,8 @@ http.HandleFunc("/graph.svg", func(w http.ResponseWriter, r *http.Request) {
 The geometry the renderer draws from is also exported:
 
 - **`HitTest(d, p)`** names what is drawn at a point: a port, a
-  vertex's outline band, a vertex, an edge (its path or its label), a
-  container, or the background.
+  vertex's outline band, a vertex or its name drawn outside its shape,
+  an edge (its path or its label), a container, or the background.
 - **`ContainerAt(d, p, v)`** is the container vertex `v` would go in if
   dropped at `p`; never a folded one.
 - **`EdgeDrawn(d, e)`** and **`Merged(d, e)`** say whether an edge is

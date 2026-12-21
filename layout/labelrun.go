@@ -76,11 +76,15 @@ func (l *Layouter) climbRoom(g float64) {
 	}
 }
 
-// runPairs is endPairs, but with the label run of edge i (labelRun) in
-// place of the pair at its end, recorded in lRun.
+// runPairs is endPairs, but with the label run of edge i (labelRun), or
+// its run beside its label (flankRun), in place of the pair at its end,
+// recorded in lRun.
 func (l *Layouter) runPairs(d *gw.Document, i int, g float64, route gw.Route) (sIn, sOut gw.Point, sOK bool, tIn, tOut gw.Point, tOK bool) {
 	sIn, sOut, sOK, tIn, tOut, tOK = l.endPairs(i, g, route)
 	end, in, out, ok := l.labelRun(d, i, g)
+	if l.fRun[i] != 0 {
+		end, in, out, ok = l.flankRun(d, i, g)
+	}
 	l.lRun[i] = -1
 	switch {
 	case !ok:

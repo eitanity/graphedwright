@@ -595,7 +595,7 @@ func (r *Renderer) levelLabels(d *gw.Document, kind gw.EdgeKindView, e gw.EdgeVi
 // on side -1, for a lane left of the others, the other way about.
 func (r *Renderer) besideLabels(d *gw.Document, kind gw.EdgeKindView, e gw.EdgeView, note Annotation, mid gw.Point, width, side float64, opts Options) {
 	x, other, y := mid.X+float64(width/2)+4, mid.X-float64(width/2)-4, mid.Y+opts.FontSize/3
-	anchor, otherAnchor := "start", anchorEnd
+	anchor, otherAnchor := anchorStart, anchorEnd
 	if side < 0 {
 		x, other, anchor, otherAnchor = other, x, otherAnchor, anchor
 	}
@@ -766,7 +766,8 @@ func (r *Renderer) vertex(d *gw.Document, opts Options, i gw.VertexIndex) {
 
 // texts writes a vertex's texts, each cut at the room it has with the
 // full text as its title: the keyword and label, the container's
-// title or the compartments, and the annotation.
+// title or the compartments, and the annotation; beside the shape
+// where its label goes there (gw.Document.LabelBeside).
 func (r *Renderer) texts(d *gw.Document, opts Options, i gw.VertexIndex) {
 	v := d.Vertex(i)
 	kind := d.Kinds().Vertex(v.Kind())
@@ -779,7 +780,15 @@ func (r *Renderer) texts(d *gw.Document, opts Options, i gw.VertexIndex) {
 	if note.Text != "" {
 		labelY = slotY - 2
 	}
-	if below {
+	anchor := anchorMiddle
+	switch {
+	case d.LabelBeside(i):
+		// Top to bottom, an edge leaves a shape under it: the texts of
+		// a provided shape that has them below go beside it, from its
+		// right side, as wide as they need, about its middle as they
+		// would be in it.
+		labelX, labelW, noteW, below, anchor = float64(v.Size().W/2)+gw.LabelBesideGap, 0, 0, false, anchorStart
+	case below:
 		// An actor's label is at the foot of its box, under the
 		// figure, as wide as it needs, as its annotation is; a
 		// provided shape's is under its box, which the figure fills.
@@ -831,12 +840,12 @@ func (r *Renderer) texts(d *gw.Document, opts Options, i gw.VertexIndex) {
 			} else {
 				labelY += half
 			}
-			r.label("keyword", kw, labelX, kwY, labelW, opts)
+			r.labelAt("keyword", kw, labelX, kwY, labelW, anchor, opts)
 		}
-		r.markedLabel(d, v, kind, note, labelX, labelY, labelW, "middle", opts)
+		r.markedLabel(d, v, kind, note, labelX, labelY, labelW, anchor, opts)
 		last = labelY + more
 	}
-	r.annotation(d, kind, note, labelX, last+opts.FontSize, labelY, noteW, lines, none, opts)
+	r.annotation(d, kind, note, labelX, last+opts.FontSize, labelY, noteW, lines, none, anchor, opts)
 }
 
 // compartments draws the label at the top of a vertex, under its
@@ -858,7 +867,7 @@ func (r *Renderer) compartments(d *gw.Document, v gw.VertexView, kind gw.VertexK
 	r.markedLabel(d, v, kind, note, 0, top+room-gw.NoteRoom(kind)-8-more, labelW, "middle", opts)
 	if keep := gw.NoteRoom(kind); keep > 0 {
 		if note.Text != "" {
-			r.noteText(kind, note.Text, 0, top+room-keep-8+gw.CompartmentLine, labelW, r.wrapNote(kind, note.Text, labelW, opts), opts)
+			r.noteText(kind, note.Text, 0, top+room-keep-8+gw.CompartmentLine, labelW, r.wrapNote(kind, note.Text, labelW, opts), anchorMiddle, opts)
 		}
 		note = Annotation{}
 	}
@@ -891,7 +900,7 @@ func (r *Renderer) compartments(d *gw.Document, v gw.VertexView, kind gw.VertexK
 			y += gw.CompartmentLine
 			x := left + gw.CompartmentInset
 			line, room := r.entryIcon(d.Kinds(), line, x, y-3, opts.IDPrefix)
-			formatted(r, "entry", "", line, gw.AttrList{}, x+room, y-3, w-2*gw.CompartmentInset-room, "start", fixed)
+			formatted(r, "entry", "", line, gw.AttrList{}, x+room, y-3, w-2*gw.CompartmentInset-room, anchorStart, fixed)
 		}
 		y += gw.CompartmentPad
 		if !r.expand {
@@ -908,13 +917,13 @@ func (r *Renderer) title(d *gw.Document, v gw.VertexView, kind gw.VertexKindView
 	keyword := kind.Keyword()
 	x, y, w := float64(-v.Size().W/2)+8, float64(-v.Size().H/2)+gw.ContainerTitle-6, v.Size().W-16
 	if keyword != "" {
-		r.labelAt("keyword", keyword, x, y, w, "start", opts)
+		r.labelAt("keyword", keyword, x, y, w, anchorStart, opts)
 		// A keyword is drawn smaller than a label, at about nine
 		// tenths of its width a character, and half a character apart.
 		kw := math.Min(w, float64(float64(runeCount(keyword))*float64(opts.CharWidth*0.9))+float64(opts.CharWidth/2))
 		x, w = x+kw, w-kw
 	}
-	r.markedLabel(d, v, kind, note, x, y, w, "start", opts)
+	r.markedLabel(d, v, kind, note, x, y, w, anchorStart, opts)
 }
 
 // shapeClass is the class of a vertex's own shape, as against the

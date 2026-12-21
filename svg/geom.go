@@ -850,6 +850,22 @@ func drawnVertex(d *gw.Document, v gw.VertexIndex) bool {
 	return d.Vertex(v).Live() && !d.Hidden(v)
 }
 
+// footRoom is half the width vertex i takes in the bounds, its own or
+// that of a label at its foot or under it if wider, and the room under
+// its box for the lines after the first of a label under it.
+func footRoom(d *gw.Document, i gw.VertexIndex) (half, foot float64) {
+	v := d.Vertex(i)
+	half = v.Size().W / 2
+	if !labelBelow(d, v) || d.LabelBeside(i) {
+		return half, 0
+	}
+	half = math.Max(half, float64(d.VertexLabelRunes(i))*defaultCharWidth/2)
+	if d.Kinds().Vertex(v.Kind()).Shape() >= gw.Provided {
+		foot = gw.MoreLines(d.VertexLabelLines(i))
+	}
+	return half, foot
+}
+
 func bounds(d *gw.Document) gw.Viewport {
 	const margin, labelPad = Margin, 4
 	x0, y0, x1, y1 := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
@@ -859,13 +875,10 @@ func bounds(d *gw.Document) gw.Viewport {
 		if !drawnVertex(d, gw.VertexIndex(i)) { //nolint:gosec // bounded by the capacity
 			continue
 		}
-		half, foot := v.Size().W/2, 0.0
-		if labelBelow(d, v) {
-			half = math.Max(half, float64(d.VertexLabelRunes(gw.VertexIndex(i)))*defaultCharWidth/2) //nolint:gosec // bounded by the capacity
-			if d.Kinds().Vertex(v.Kind()).Shape() >= gw.Provided {
-				// The lines after the first of a label under the box.
-				foot = gw.MoreLines(d.VertexLabelLines(gw.VertexIndex(i))) //nolint:gosec // bounded by the capacity
-			}
+		half, foot := footRoom(d, gw.VertexIndex(i))                                               //nolint:gosec // bounded by the capacity
+		if b, ok := nameBox(d, gw.VertexIndex(i), false); ok && d.LabelBeside(gw.VertexIndex(i)) { //nolint:gosec // bounded by the capacity
+			// A name beside its shape.
+			x1, y0, y1 = math.Max(x1, b.X+b.W), math.Min(y0, b.Y), math.Max(y1, b.Y+b.H)
 		}
 		x0 = math.Min(x0, v.Pos().X-half)
 		y0 = math.Min(y0, v.Pos().Y-float64(v.Size().H/2))

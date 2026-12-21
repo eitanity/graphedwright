@@ -64,27 +64,27 @@ func wrap(b []byte, fit int) {
 	}
 }
 
-// noteText writes a vertex's annotation centred at (x, y), its first
+// noteText writes a vertex's annotation anchored at (x, y), its first
 // line's baseline: as wrapped (wrapNote) on at most its kind's lines
 // when lines is not 0, else as it is, cut at width.
-func (r *Renderer) noteText(kind gw.VertexKindView, text string, x, y, width float64, lines int, opts Options) {
+func (r *Renderer) noteText(kind gw.VertexKindView, text string, x, y, width float64, lines int, anchor string, opts Options) {
 	if lines == 0 {
-		r.label("annotation", text, x, y, width, opts)
+		r.labelAt("annotation", text, x, y, width, anchor, opts)
 		return
 	}
 	r.lines = kind.NoteLines()
-	formatted(r, "annotation", "", r.wrapped, gw.AttrList{}, x, y, width, "middle", opts)
+	formatted(r, "annotation", "", r.wrapped, gw.AttrList{}, x, y, width, anchor, opts)
 	r.lines = 0
 }
 
 // annotation writes a vertex's annotation under its label, its first
-// line's baseline at y (noteText). Under a shape without a label, the
+// line's baseline at y (noteText), anchored as the label is. Under a shape without a label, the
 // icon it names starts its first line, the two centred together, or is
 // centred alone on the label's baseline ly when it has no text.
-func (r *Renderer) annotation(d *gw.Document, kind gw.VertexKindView, note Annotation, x, y, ly, width float64, lines int, none bool, opts Options) {
+func (r *Renderer) annotation(d *gw.Document, kind gw.VertexKindView, note Annotation, x, y, ly, width float64, lines int, none bool, anchor string, opts Options) {
 	if !none || iconIndex(d.Kinds(), note.Icon) < 0 {
 		if note.Text != "" {
-			r.noteText(kind, note.Text, x, y, width, lines, opts)
+			r.noteText(kind, note.Text, x, y, width, lines, anchor, opts)
 		}
 		return
 	}
@@ -95,7 +95,7 @@ func (r *Renderer) annotation(d *gw.Document, kind gw.VertexKindView, note Annot
 	room := float64(gw.IconRunes * opts.CharWidth)
 	first := float64(float64(writeLine(r, "", note.Text, gw.AttrList{}, 0, 0, false)) * opts.CharWidth)
 	r.flag(d.Kinds(), note.Icon, x-float64((room+first)/2), y, opts)
-	r.noteText(kind, note.Text, x+float64(room/2), y, width, lines, opts)
+	r.noteText(kind, note.Text, x+float64(room/2), y, width, lines, anchor, opts)
 }
 
 // markedLabel writes a vertex's label as its kind's format draws it at

@@ -27,8 +27,9 @@ const belowGap = defaultFontSize + 2
 const minLabelWidth = 80
 
 // VertexLabelBox is the box of a vertex's label: across the vertex at
-// its label's height, at an actor's foot as wide as its text, or a
-// container's title at its top; a line taller for each line of the
+// its label's height, at an actor's foot as wide as its text, beside a
+// shape that has it there (gw.Document.LabelBeside), or a container's
+// title at its top; a line taller for each line of the
 // label after its first, about where the renderer draws them.
 func VertexLabelBox(d *gw.Document, v gw.VertexIndex) gw.Viewport {
 	x := d.Vertex(v)
@@ -42,6 +43,12 @@ func VertexLabelBox(d *gw.Document, v gw.VertexIndex) gw.Viewport {
 	case d.ShowsCompartments(v):
 		top := x.Pos().Y - float64(x.Size().H/2)
 		return centred(x.Pos().X, top+d.TitleHeight(v)-gw.NoteRoom(kind)-8-float64(more/2)-defaultFontSize/3, math.Max(x.Size().W, minLabelWidth), more)
+	case d.LabelBeside(v):
+		// Beside the shape, from its side.
+		_, y, _, _ := nameAt(d, v, false)
+		b := centred(0, y+float64(more/2)-defaultFontSize/3, math.Max(textW+16, minLabelWidth), more)
+		b.X = x.Pos().X + float64(x.Size().W/2) + gw.LabelBesideGap - 8
+		return b
 	case labelBelow(d, x):
 		// At an actor's foot its lines go up, under a provided shape's
 		// box down.
@@ -188,6 +195,9 @@ func drawnBox(d *gw.Document, i gw.EdgeIndex, b gw.Viewport, side float64, turne
 // anchorEnd anchors a text at its end.
 const anchorEnd = "end"
 
+// anchorStart anchors a text at its start.
+const anchorStart = "start"
+
 // anchorMiddle is the anchor of a text centred on its point.
 const anchorMiddle = "middle"
 
@@ -208,7 +218,7 @@ func portLabel(d *gw.Document, i gw.VertexIndex, p gw.PortIndex) (x, y float64, 
 		reach = portRadius + 15
 	}
 	up, right := portHeads(d, i, p, at, reach)
-	x, y, anchor = at.X+portRadius+2, at.Y-portRadius-2, "start"
+	x, y, anchor = at.X+portRadius+2, at.Y-portRadius-2, anchorStart
 	if side == gw.Left {
 		x, anchor = at.X-portRadius-2, anchorEnd
 	}

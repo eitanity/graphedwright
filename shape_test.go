@@ -329,3 +329,35 @@ func TestTurning(t *testing.T) {
 		t.Errorf("a schema without turning shapes turned: %v", p.Vertex(0).Size())
 	}
 }
+
+// TestLabelBeside: a vertex whose kind is a provided shape with its
+// label below has it beside the shape in a top-to-bottom flow, and
+// under it left to right; an actor's, at its foot in its own box, and a
+// label in its shape, are never beside; nor is any of a vertex out of
+// range.
+func TestLabelBeside(t *testing.T) {
+	def := tabbed()
+	def.Label = gw.LabelBelow
+	s := shaped(def)
+	s.VertexKinds = append(s.VertexKinds, gw.VertexKind{Name: "actor", Shape: gw.Actor, Size: gw.Size{W: 40, H: 60}}, gw.VertexKind{Name: "box", Shape: gw.Rect, Size: gw.Size{W: 80, H: 40}})
+	k, err := gw.Compile(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := gw.New(k, gw.Caps{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for kind := range gw.KindIndex(3) {
+		if _, err := d.Apply(gw.Command{Op: gw.AddVertex, Kind: kind}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if d.LabelBeside(0) || d.LabelBeside(1) || d.LabelBeside(2) {
+		t.Error("left to right: a label is beside its shape")
+	}
+	d.SetFlow(gw.TopToBottom)
+	if !d.LabelBeside(0) || d.LabelBeside(1) || d.LabelBeside(2) || d.LabelBeside(gw.None) || d.LabelBeside(99) {
+		t.Errorf("top to bottom: beside %v %v %v, out of range %v %v", d.LabelBeside(0), d.LabelBeside(1), d.LabelBeside(2), d.LabelBeside(gw.None), d.LabelBeside(99))
+	}
+}

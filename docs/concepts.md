@@ -250,7 +250,9 @@ The layout (`layout.Layouter`) is layered:
    room between them (uprights, below), or, in either flow, for a label
    run (below), or, in a container, for the runs that come along a gap
    a label is drawn in (below). Within a layer, vertices are
-   centred on their neighbours and kept a gap (24) apart; then each long
+   centred on their neighbours and kept a gap (24) apart, and top to
+   bottom further by the room past a vertex's side for a name drawn
+   beside it, or for a label beside a run at it (below); then each long
    edge's placeholders are brought into one row where they fit, so that
    it runs straight past the layers between its ends, and a placeholder
    next to an end is kept out of the spread of the ends there (below).
@@ -421,6 +423,22 @@ in the same stretch, beside the far layer, so the runs and the edges
 from that side keep their order. An edge with an end placed, or at a
 port, or a straight edge, has no run.
 
+Top to bottom, a straight edge's label is level beside its line, and
+labels of edges to boxes side by side, wider than the boxes, have no
+clear place: edges that fan out of one vertex lie close together and
+slant under each other's labels. Once a level is laid out, the labels
+across each gap are placed in a sketch as `svg.PlaceLabels` will place
+them; where one has no clear place, every labelled straight edge across
+that gap is given a run straight along the flow at one end, as long as
+its label is high, with the label level beside it; the vertex there
+has the room past its side that the label takes; the gap is made long
+enough for the runs and the lines on from them; and the level is laid
+out again. The run is at the end in the later layer, or in the earlier
+one where several labelled edges meet at the later end. A drawing whose
+labels all have a clear place is left exactly as it was. A gap with
+more than 48 edges across it, a level with a placed vertex, and an edge
+at a port, in a lane, or run on into a container, are left as they are.
+
 **Label places.** A label at the middle of its route can still cross
 another edge, another edge's label or a vertex: edges that fan out of
 one vertex run close together near it, and edges that share a short
@@ -429,12 +447,21 @@ own route to the nearest place where its text crosses nothing, toward
 the target first, on its own side of the line and then the other, or
 where it crosses fewest, and keeps that place
 (`Document.SetLabelAt`, `svg.PlaceLabels`) while its ends stay where
-they are, as its bends do. A lane's label and a right-angled edge's on
+they are, as its bends do. A name drawn outside its shape counts as a
+vertex does; and `svg.PlaceLabelsWith`, given the annotations a drawing
+is rendered with, places an edge's annotation with its label, or alone,
+and keeps both off the annotation under such a name. A lane's label and a right-angled edge's on
 its own last leg are not moved, and nor is any label of a document with
 more than 128 edges, where the search would take too long.
 
 A layout makes room for a name drawn under a figure, an actor's, which
-is wider than the figure. A straight edge into a member of a container
+is wider than the figure. Top to bottom, a provided shape that has its
+name below (`LabelBelow`) has it beside it instead, from its right
+side, with its keyword over it and its annotation under it
+(`Document.LabelBeside`): an edge leaves such a shape below it, through
+where the name would be. The layout gives the vertex the room past its
+side for the name and the keyword, though not for the annotation, which
+it does not know. A straight edge into a member of a container
 comes in from the side, along the free band and across the flow at
 the member's middle, where the members of its layer leave that clear;
 otherwise it comes along the gap before the member's layer, level with

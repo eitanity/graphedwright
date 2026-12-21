@@ -629,6 +629,24 @@ func (k *Kinds) LabelBelow(kind KindIndex) bool {
 	return s == Actor || s >= Provided && int(s-Provided) < len(k.shapes) && k.shapes[s-Provided].def.Label == LabelBelow
 }
 
+// LabelBesideGap is how far from the side of its shape a label drawn
+// beside it starts (LabelBeside).
+const LabelBesideGap = 6
+
+// LabelBeside reports whether vertex v draws its label beside its shape,
+// to its right, with its keyword over it and its annotation under it: a
+// provided shape's whose label goes below (LabelBelow), in a
+// top-to-bottom flow, where its edges leave the shape below it and
+// arrive above it, through where those texts would be. A layout makes
+// room for it across the flow.
+func (d *Document) LabelBeside(v VertexIndex) bool {
+	if d.flow != TopToBottom || v < 0 || int(v) >= len(d.vertices) {
+		return false
+	}
+	kind := d.vertices[v].Kind
+	return d.kinds.vertex[kind].Shape >= Provided && d.kinds.LabelBelow(kind)
+}
+
 // Turned reports whether a vertex is drawn turned: its kind's shape
 // turns with the flow, and the flow is top to bottom. Its size is then
 // its kind's with the width and height swapped, and its ports' sides

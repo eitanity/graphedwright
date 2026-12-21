@@ -9,14 +9,28 @@ import (
 // coordinates gives every node a y from its place in the order: a
 // first stacking, then two passes centring each node on the median of
 // its neighbours in the layer before (down) and after (up), a note on
-// its target's beside it (note.go), overlaps pushed apart by the gap,
-// placed vertices never moved; then each long edge's dummies brought
-// into one row where they fit; then an x from its layer (placeLayers),
+// its target's beside it (note.go), overlaps pushed apart by the gap
+// and the room past the earlier one's side (flank.go), placed vertices
+// never moved; then each long edge's dummies brought into one row
+// where they fit; then an x from its layer (placeLayers),
 // which needs the ys for the room the label runs take (climbRoom), and
 // the ys snapped to the grid, where the routes will find them, for the
 // room a label needs past the edges beside it (crowdRoom); then the xs
 // snapped to the grid, and each note brought back beside its target.
+// Top to bottom, where that leaves an edge's label no clear place
+// beside its line, it is done again with the room the labels need
+// (flankRoom).
 func (l *Layouter) coordinates(d *gw.Document, opts Options) {
+	l.flankNames(d)
+	l.place(d, opts)
+	if l.down && l.flankRoom(d, opts) {
+		l.place(d, opts)
+	}
+}
+
+// place is coordinates, with the room past each node's side that it has
+// been given (flank.go).
+func (l *Layouter) place(d *gw.Document, opts Options) {
 	for i := range l.realN {
 		if l.pin[i] {
 			l.y[i] = l.fy[i]
@@ -31,7 +45,7 @@ func (l *Layouter) coordinates(d *gw.Document, opts Options) {
 			if !l.isFixed(v) {
 				l.y[v] = y + float64(l.h[v]/2)
 			}
-			y += l.h[v] + opts.Gap
+			y += l.h[v] + opts.Gap + l.flankOf(v)
 		}
 	}
 	l.buildAdj(false)
@@ -141,7 +155,7 @@ func (l *Layouter) centreLayer(k int, opts Options) {
 		if !l.isFixed(v) && top < floor {
 			l.y[v] = floor + float64(l.h[v]/2)
 		}
-		floor = l.y[v] + float64(l.h[v]/2) + opts.Gap
+		floor = l.y[v] + float64(l.h[v]/2) + opts.Gap + l.flankOf(v)
 	}
 }
 
@@ -243,13 +257,13 @@ func (l *Layouter) fitsAt(v int32, y, gap float64) bool {
 	half := float64(l.h[v] / 2)
 	if p > l.keys[k] {
 		u := l.order[p-1]
-		if l.y[u]+float64(l.h[u]/2)+gap > y-half+straightTol {
+		if l.y[u]+float64(l.h[u]/2)+l.flankOf(u)+gap > y-half+straightTol {
 			return false
 		}
 	}
 	if p+1 < l.keys[k+1] {
 		u := l.order[p+1]
-		if l.y[u]-float64(l.h[u]/2)-gap < y+half-straightTol {
+		if l.y[u]-float64(l.h[u]/2)-gap < y+half+l.flankOf(v)-straightTol {
 			return false
 		}
 	}

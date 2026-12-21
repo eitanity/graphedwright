@@ -232,21 +232,26 @@ type Layouter struct {
 	rLen     []int32          // and how many there are
 	runs     [insidePts]gw.Point
 	crowd    [crowdMax]int32
-	zAt      []float64 // the x of the upright of an edge's end leg (shallow.go), by 2*edge+end; NaN for none
-	zIdx     []int32   // the legs given uprights, as 2*edge+end, sorted by gap and order
-	zGap     []int32   // and the layer after each one's gap
-	zY0      []float64 // and the y across the flow it leaves the earlier layer at
-	zY1      []float64 // and the y it reaches the later one at
-	zHi      []bool    // and whether it stacks back from the later layer
-	zRt      []int32   // where in its route an edge's end leg's upright starts, by 2*edge+end; -1 for none
-	sideN    []int32   // the level's ends spread along each side of a vertex, by 2*vertex, plus 1 for the side facing on (endroom.go)
-	spread   []float64 // how far off the middle of its side the ends at an edge's end spread, by 2*edge+end; 0 for none
-	lvl      []int32   // the bends of an edge's route level with an end, by 2*edge+end: 4 times where they start, plus how many; 0 for none (levelEnds)
-	spare    []bool    // an edge's route is one column across the flow kept with jogSpare points after it, for jogs at its ends (levelEnds)
-	dt       *detour   // the working arrays of the detours round what a route would cross
-	n        int       // nodes in the layered graph
-	s        int       // segments
-	realN    int       // the document's vertex slots, live or not
+	flank    []float64     // the room past a vertex's side across the flow, which the node after it in its layer stays clear of (flank.go)
+	fRun     []int8        // the end an edge's run beside its label is at, 1 for its source and 2 for its target, or 0 for none
+	fSeg     []int32       // the segments across a gap whose labels are being placed in a sketch
+	fN       []int32       // how many points the sketch of each has, kept in bary, crowdPts to a segment
+	fBox     []gw.Viewport // and where the label of each is, of no width for none
+	zAt      []float64     // the x of the upright of an edge's end leg (shallow.go), by 2*edge+end; NaN for none
+	zIdx     []int32       // the legs given uprights, as 2*edge+end, sorted by gap and order
+	zGap     []int32       // and the layer after each one's gap
+	zY0      []float64     // and the y across the flow it leaves the earlier layer at
+	zY1      []float64     // and the y it reaches the later one at
+	zHi      []bool        // and whether it stacks back from the later layer
+	zRt      []int32       // where in its route an edge's end leg's upright starts, by 2*edge+end; -1 for none
+	sideN    []int32       // the level's ends spread along each side of a vertex, by 2*vertex, plus 1 for the side facing on (endroom.go)
+	spread   []float64     // how far off the middle of its side the ends at an edge's end spread, by 2*edge+end; 0 for none
+	lvl      []int32       // the bends of an edge's route level with an end, by 2*edge+end: 4 times where they start, plus how many; 0 for none (levelEnds)
+	spare    []bool        // an edge's route is one column across the flow kept with jogSpare points after it, for jogs at its ends (levelEnds)
+	dt       *detour       // the working arrays of the detours round what a route would cross
+	n        int           // nodes in the layered graph
+	s        int           // segments
+	realN    int           // the document's vertex slots, live or not
 	layers   int
 	x0       float64 // the x of layer zero
 	down     bool    // the flow is top to bottom: the frame's axes are swapped
@@ -295,6 +300,7 @@ func NewBudget(caps gw.Caps, perEdge int) *Layouter {
 		zAt: make([]float64, 2*caps.Edges), zIdx: make([]int32, 2*caps.Edges), zGap: make([]int32, 2*caps.Edges), zY0: make([]float64, 2*caps.Edges), zY1: make([]float64, 2*caps.Edges), zRt: make([]int32, 2*caps.Edges), zHi: make([]bool, 2*caps.Edges),
 		lvl: make([]int32, 2*caps.Edges), spare: make([]bool, caps.Edges), sideN: make([]int32, 2*caps.Vertices), spread: make([]float64, 2*caps.Edges),
 		dt: newDetour(caps.Vertices), noteAt: make([]int32, caps.Vertices),
+		flank: make([]float64, caps.Vertices), fRun: make([]int8, caps.Edges), fSeg: make([]int32, flankMax), fN: make([]int32, flankMax), fBox: make([]gw.Viewport, flankMax),
 	}
 }
 
@@ -1051,7 +1057,9 @@ func (l *Layouter) level(d *gw.Document, opts Options, c gw.VertexIndex) (int, i
 // where its kind is a provided shape that draws its label under its box
 // and its keyword over it, a line more above and below, and a line more
 // for each line of the label after its first, kept about the centre, so
-// that a vertex above or below in its layer clears them.
+// that a vertex above or below in its layer clears them; or, where
+// those are drawn beside it (gw.Document.LabelBeside), as high as their
+// lines if that is more.
 func footHeight(d *gw.Document, i gw.VertexIndex) float64 {
 	v := d.Vertex(i)
 	h := v.Size().H
@@ -1062,17 +1070,22 @@ func footHeight(d *gw.Document, i gw.VertexIndex) float64 {
 	if d.VertexLabelRunes(i) == 0 && kind.Keyword() == "" {
 		return h
 	}
+	if d.LabelBeside(i) {
+		return math.Max(h, flankNameHeight(d, i))
+	}
 	return h + float64(2*float64(labelLine+gw.MoreLines(d.VertexLabelLines(i))))
 }
 
 // footWidth is the width vertex i takes in the layout: its own, or,
 // where its kind draws the label at its foot as wide as the text needs,
 // the label's or its keyword's above the figure if wider, so that the
-// labels of vertices side by side stay a gap apart.
+// labels of vertices side by side stay a gap apart; its own where the
+// label is drawn beside it, which the room past its side holds
+// (flankNames).
 func footWidth(d *gw.Document, i gw.VertexIndex) float64 {
 	v := d.Vertex(i)
 	w := v.Size().W
-	if !d.Kinds().LabelBelow(v.Kind()) {
+	if !d.Kinds().LabelBelow(v.Kind()) || d.LabelBeside(i) {
 		return w
 	}
 	chars := max(d.VertexLabelRunes(i), utf8.RuneCountInString(d.Kinds().Vertex(v.Kind()).Keyword()))
@@ -1104,8 +1117,8 @@ func (l *Layouter) box(d *gw.Document, c gw.VertexIndex, opts Options) {
 		if l.liveReal[i] {
 			x, y := l.swap(l.x[i], l.y[i])
 			w, h := l.swap(l.w[i], l.h[i])
-			x0, x1 = math.Min(x0, x-float64(w/2)), math.Max(x1, x+float64(w/2))
-			y0, y1 = math.Min(y0, y-float64(h/2)), math.Max(y1, y+float64(h/2))
+			x0, x1 = math.Min(x0, x-float64(w/2)), math.Max(x1, x+float64(w/2)+l.flankAcross(i, false))
+			y0, y1 = math.Min(y0, y-float64(h/2)), math.Max(y1, y+float64(h/2)+l.flankAcross(i, true))
 			bandSpan(&span, l.x[i]-float64(l.w[i]/2), l.x[i]+float64(l.w[i]/2), l.crossing[i])
 		}
 	}
