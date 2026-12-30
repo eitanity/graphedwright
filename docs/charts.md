@@ -29,7 +29,7 @@ version.
 
 | Draw | Table | What it shows |
 |---|---|---|
-| `Plot` | `PlotTable` | series of points on two axes, linear, log or symmetric log, each a line, dots or both, with an optional band and labelled marks |
+| `Plot` | `PlotTable` | series of points on two axes, linear, log or symmetric log, each a line, dots or both, with an optional band, labelled marks and reference lines |
 | `Bars` | `BarsTable` | a value per label in one or two series, as given or largest first, with an optional "others" row |
 | `Histogram` | `HistogramTable` | counts in bins between rising edges, on linear or symmetric log axes |
 | `Tornado` | `TornadoTable` | each input's outcome at its low and its high setting, against a base, widest at the top |
@@ -86,8 +86,54 @@ either side of it and the powers of ten past that, when there are two or
 more, and otherwise the steps of a linear axis. Data up to 5,000 have no
 tick at 10,000; fix the range to 10,000 to have one.
 
-No two ticks of a log or symmetric log axis read the same. A `Format`
-with too few digits for them is given more, for the ticks alone.
+No two ticks of an axis read the same. A linear axis takes a step as
+large as its `Format` can tell apart, so whole numbers get whole steps.
+Where the values are too close for that, and on the other scales, the
+ticks are written with more digits, for the ticks alone.
+
+**Setting the ticks.** An axis chooses its ticks unless you do:
+
+```go
+X: chart.Axis{Label: "hour", Max: 24, Step: 6, Minor: 3}       // 0, 6, 12, 18, 24, and a mark every 2
+Y: chart.Axis{Scale: chart.Log, Ticks: []float64{1, 50, 1000}} // these alone
+```
+
+- `Step` is the step of a linear axis. A range found from the values
+  runs out to a whole number of steps.
+- `Ticks` lists the ticks of an axis on any scale, rising. Those outside
+  the range are not drawn, so fix the range when you want ticks past the
+  values. A linear range found then ends at the values.
+- `Minor`, from 2 to 10, adds minor ticks: short marks on the axis with
+  no label and no grid line. On a linear axis it is the number of parts
+  to each step. On the others any value above 1 puts them at 2 to 9
+  times each power of ten, on a symmetric log axis only past the
+  threshold. None are drawn where they would stand closer than 2 units,
+  which on a log axis is about five decades up or eight across.
+
+An axis has at most 64 ticks. A chart that asks for more is refused.
+
+**Values outside a range you fix.** Lines, bands and a histogram's bars
+are cut at the edge of the plot, and dots, marks and reference lines
+outside it are left out. The table still lists every value.
+
+**Reference lines.** `RefLines` draws a line across a plot at a value of
+Y, or up it at one of X: a limit, a budget, a mean. Its label goes at
+the first place along the line that is clear of the series, and its
+value counts towards a range found.
+
+```go
+RefLines: []chart.RefLine{{At: 700, Label: "limit"}, {OnX: true, At: 14, Label: "shift ends"}}
+```
+
+**Naming the series.** More than one series are named in a legend, whose
+keys are drawn as the series are. With `EndNames` each name is written
+beside the end of its line instead, which is easier to follow; if two
+names would overlap there, or cross a line, the plot goes back to the
+legend. Up to four series are told apart without colour by the default
+stylesheet, lines by their dashes and dots by being filled or hollow,
+large or small. Some readers take a dashed line for a forecast; to draw
+them all solid, set `stroke-dasharray: none` on `.gw-chart .s2 .line`,
+`.gw-chart .s3 .line` and `.gw-chart .s4 .line`, and use `EndNames`.
 
 **Where a mark's label goes.** It goes in the first of four places
 whose box crosses no series line, dot, mark or label already placed,
@@ -125,7 +171,10 @@ colour-vision checks, a one-hue ramp for heat cells, and a table style.
 | `series s1`, `s2`, … | a plot's series, in the order given; bars of a series carry `s1` or `s2` too |
 | `line`, `band`, `point` | a series's line, band and dots |
 | `mark`, `mark-label` | a mark and its label |
-| `grid`, `axis`, `tick`, `axis-label` | the frame |
+| `ref x`, `ref y`, `ref-label` | a reference line and its label |
+| `key s1`, `s2`, … | a plot's legend key, holding a `line`, a `point` or both |
+| `series-name` | a series's name beside the end of its line |
+| `grid`, `axis`, `tick`, `minor`, `axis-label` | the frame |
 | `low`, `high`, `base` | a tornado's two ends and its base line |
 | `ramp-0` … `ramp-6`, `on-light`, `on-dark` | a heat cell's shade and its text |
 | `hit` | a strip over each point of a line drawn alone, for hover |
@@ -139,7 +188,7 @@ hold any number.
 
 `chart.New(caps)` makes everything up front: `Points` (a plot's points
 together, a histogram's bins, a heat table's cells), `Series` (a plot's
-series and marks together), `Rows` (bars, tornado rows, heat rows and
+series, marks and reference lines together), `Rows` (bars, tornado rows, heat rows and
 columns each) and `Text` (the bytes of every string). A chart past one
 is refused, with an error naming it, before anything is written.
 
@@ -148,7 +197,10 @@ A chart is also refused for:
 - a value that is not finite (`NaN`, `±Inf`), except a heat cell's
   `NaN`, which is an empty cell;
 - a value past 1e30 in size;
-- lengths that do not match, and histogram edges that do not rise;
+- lengths that do not match, and histogram edges or `Ticks` that do not
+  rise;
+- a `Step` on a log axis, both a `Step` and `Ticks`, or more than 64
+  ticks;
 - text that is not UTF-8;
 - nothing to draw (`chart.ErrEmpty`).
 

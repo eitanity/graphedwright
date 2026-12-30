@@ -2,22 +2,30 @@
    nothing here is required. The two series colours are the reference
    palette's first two slots, which pass the colour-vision checks; a
    third series and on are drawn in the muted ink until the host gives
-   them colours. The heat ramp is one hue, light to dark. */
+   them colours. The first four are told apart without colour as well:
+   lines by their dashes, dots by being filled or hollow, large or small.
+   The heat ramp is one hue, light to dark. */
 
 .gw-chart { font-family: system-ui, sans-serif; }
 .gw-chart text { fill: #0b0b0b; }
 .gw-chart .tick, .gw-chart .axis-label, .gw-chart .base-label { fill: #52514e; }
 .gw-chart .grid { stroke: #e1e0d9; }
-.gw-chart .axis, .gw-chart .base { stroke: #c3c2b7; }
+.gw-chart .axis, .gw-chart .base, .gw-chart .minor { stroke: #c3c2b7; }
+.gw-chart .ref { stroke: #52514e; stroke-width: 1; }
 
-.gw-chart .series .line { fill: none; stroke: #52514e; stroke-width: 2; stroke-linejoin: round; }
+.gw-chart .series .line, .gw-chart .key .line { fill: none; stroke: #52514e; stroke-width: 2; stroke-linejoin: round; }
 .gw-chart .series .band { fill: #52514e; fill-opacity: .1; stroke: none; }
 .gw-chart .series .point, .gw-chart .swatch, .gw-chart .bar { fill: #52514e; }
 .gw-chart .s1 .line { stroke: #2a78d6; }
-.gw-chart .s2 .line { stroke: #eb6834; }
+.gw-chart .s2 .line { stroke: #eb6834; stroke-dasharray: 7 3; }
+.gw-chart .s3 .line { stroke-dasharray: 2 2; }
+.gw-chart .s4 .line { stroke-dasharray: 9 3 2 3; }
 .gw-chart .s1 .band, .gw-chart .s1 .point, .gw-chart .bar.s1, .gw-chart .swatch.s1, .gw-chart .s1 .bar { fill: #2a78d6; }
-.gw-chart .s2 .band, .gw-chart .s2 .point, .gw-chart .bar.s2, .gw-chart .swatch.s2, .gw-chart .s2 .bar { fill: #eb6834; }
+.gw-chart .s2 .band, .gw-chart .bar.s2, .gw-chart .swatch.s2, .gw-chart .s2 .bar { fill: #eb6834; }
 .gw-chart .point, .gw-chart .mark { stroke: #fcfcfb; stroke-width: 1.5; }
+.gw-chart .s2 .point { fill: #fcfcfb; stroke: #eb6834; stroke-width: 2; }
+.gw-chart .s3 .point { r: 2.5px; stroke: none; }
+.gw-chart .s4 .point { r: 2.5px; fill: #fcfcfb; stroke: #52514e; }
 .gw-chart .mark { fill: #0b0b0b; }
 .gw-chart .mark-leader { stroke: #898781; stroke-width: 1; }
 .gw-chart .low { fill: #2a78d6; }

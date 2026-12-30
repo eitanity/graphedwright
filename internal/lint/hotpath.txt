@@ -35,13 +35,17 @@ edit/gesture/gesture.go
 layout/order.go
 chart/bars.go
 chart/chart.go
+chart/cut.go
 chart/draw.go
 chart/format.go
 chart/heat.go
 chart/histogram.go
 chart/marks.go
+chart/names.go
 chart/plot.go
+chart/refline.go
 chart/scale.go
 chart/symlog.go
+chart/ticks.go
 chart/table.go
 chart/tornado.go

@@ -24,11 +24,16 @@ func (r *Renderer) Histogram(w io.Writer, h Histogram) error {
 	o := r.o
 	o.Str(`<g class="series s1">`)
 	for i, c := range h.Counts {
-		x0, x1 := f.x.at(h.Edges[i]), f.x.at(h.Edges[i+1])
-		y := f.y.at(c)
+		// A bar past the range fixed is cut at the area's edge, and one
+		// wholly outside it left out.
+		x0, x1 := max(f.x.at(h.Edges[i]), f.x.a), min(f.x.at(h.Edges[i+1]), f.x.b)
+		if x1 < x0 {
+			continue
+		}
+		y, base := min(max(f.y.at(c), f.top), f.bottom), min(max(f.y.at(0), f.top), f.bottom)
 		o.Str(`<rect class="bar" data-i="`)
 		o.Int(i)
-		r.rectRest(x0+0.5, y, x1-x0-1, f.y.at(0)-y, true)
+		r.rectRest(x0+0.5, y, x1-x0-1, base-y, true)
 		r.binTitle(&h, i)
 		r.rectClose()
 	}
@@ -104,12 +109,16 @@ func (r *Renderer) histogramFrame(h *Histogram) (plotFrame, error) {
 	for _, c := range h.Counts {
 		ys.hi = max(ys.hi, c)
 	}
-	f := r.frame(&h.X, &h.Y, xs, ys, false)
-	if !fixed(&h.X) && h.X.Scale == Linear {
-		// The bins run edge to edge, the ticks within them.
-		a, b := f.x.a, f.x.b
-		f.x = linearScale(xs.lo, xs.hi, true)
-		f.x.a, f.x.b = a, b
+	f, err := r.frame(&h.X, &h.Y, xs, ys, false, 0)
+	if err != nil {
+		return f, err
 	}
+	// The bins run edge to edge, the ticks within them.
+	a, b := f.x.a, f.x.b
+	if f.x, err = r.axisScale("x axis", &h.X, xs, true); err != nil {
+		return f, err
+	}
+	f.x.a, f.x.b = a, b
+	f.xf = r.tickFormat(&h.X, &f.x)
 	return f, nil
 }

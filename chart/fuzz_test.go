@@ -29,7 +29,15 @@ func FuzzChart(f *testing.F) {
 		n := len(vs) / 2
 		xs, ys := vs[:n], vs[n:2*n]
 		style := chart.Format{Style: chart.Style(mode % 4), Digits: int(mode%7) - 1, Prefix: name}
-		axis := chart.Axis{Label: name, Scale: chart.Scale(mode >> 2 % 4), Threshold: float64(mode % 5), Format: style}
+		axis := chart.Axis{Label: name, Scale: chart.Scale(mode >> 2 % 4), Threshold: float64(mode % 5), Format: style, Minor: int(mode%12) - 1}
+		if mode&32 != 0 {
+			axis.Ticks = vs[:n/2]
+		} else if n > 0 {
+			axis.Step = vs[0]
+		}
+		if mode&128 != 0 && n > 2 {
+			axis.Min, axis.Max = vs[1], vs[2]
+		}
 		names := make([]string, n)
 		for i := range names {
 			names[i] = name
@@ -48,9 +56,10 @@ func FuzzChart(f *testing.F) {
 			cells = ys[:n/cols*cols]
 		}
 		edges := append([]float64{0}, xs...)
-		p := chart.Plot{Title: name, X: axis, Y: axis, Series: []chart.Series{{Name: name, X: xs, Y: ys, Lo: lo, Hi: hi, Draw: chart.Draw(mode % 4)}}}
+		p := chart.Plot{Title: name, X: axis, Y: axis, Series: []chart.Series{{Name: name, X: xs, Y: ys, Lo: lo, Hi: hi, Draw: chart.Draw(mode % 4)}, {Name: name, X: ys, Y: xs}}, EndNames: mode&16 != 0}
 		if len(vs) > 0 {
 			p.Marks = []chart.Mark{{X: vs[0], Y: vs[len(vs)-1], Label: name}}
+			p.RefLines = []chart.RefLine{{OnX: mode&1 != 0, At: vs[0], Label: name}}
 		}
 		b := chart.Bars{Title: name, Labels: names, Series: []chart.BarSeries{{Name: name, Values: xs}}, Format: style, Order: chart.Order(mode % 3), Top: int(mode % 5), Others: name}
 		h := chart.Histogram{Title: name, X: axis, Y: axis, Edges: edges, Counts: xs}

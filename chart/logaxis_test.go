@@ -95,7 +95,7 @@ func TestLogEnds(t *testing.T) {
 }
 
 // TestLogTicksRead: no two ticks of a log axis read the same, a format
-// of too few digits given more; a linear axis keeps its format.
+// of too few digits given more.
 func TestLogTicksRead(t *testing.T) {
 	r := testRenderer(t)
 	for _, f := range []Format{{Style: Percent, Digits: 1}, {Style: Number}, {Style: Compact, Digits: 1}} {
@@ -112,11 +112,6 @@ func TestLogTicksRead(t *testing.T) {
 			}
 			seen[s] = true
 		}
-	}
-	lin := Axis{Format: Format{Digits: 0}}
-	s := linearScale(0, 2, false)
-	if got := r.tickFormat(&lin, &s); got != lin.Format {
-		t.Errorf("a linear axis's format became %+v", got)
 	}
 }
 

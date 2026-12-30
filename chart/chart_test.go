@@ -116,6 +116,27 @@ func zeros() chart.Histogram {
 	}
 }
 
+// day is a plot with all a host may set: a step and a list of ticks,
+// minor ticks on both axes, reference lines on both, names at the lines'
+// ends, and a range that leaves out part of a line and its band.
+func day() chart.Plot {
+	hours := []float64{0, 4, 8, 12, 16, 20, 24}
+	return chart.Plot{
+		Title: "Flow through the day",
+		X:     chart.Axis{Label: "hour", Max: 24, Step: 6, Minor: 3},
+		Y:     chart.Axis{Label: "flow", Scale: chart.Log, Min: 1, Max: 1000, Ticks: []float64{1, 10, 50, 100, 1000}, Minor: 2},
+		Series: []chart.Series{
+			{Name: "inlet", X: hours, Y: []float64{2, 5, 300, 3000, 400, 60, 40},
+				Lo: []float64{1, 3, 200, 1500, 250, 40, 30}, Hi: []float64{3, 8, 450, 5000, 600, 90, 60}},
+			{Name: "outlet", X: hours, Y: []float64{3, 3, 20, 90, 150, 30, 12}, Draw: chart.LinePoints},
+			{Name: "bypass", X: hours, Y: []float64{1.5, 1.6, 2, 5, 9, 4, 3}},
+		},
+		RefLines: []chart.RefLine{{At: 700, Label: "limit"}, {OnX: true, At: 14, Label: "shift ends"}, {At: 5000, Label: "past the range"}},
+		Marks:    []chart.Mark{{X: 16, Y: 150, Label: "peak"}},
+		EndNames: true, LoLabel: "low", HiLabel: "high",
+	}
+}
+
 func tornado() chart.Tornado {
 	return chart.Tornado{
 		Title: "Mean total as each input moves", Header: "input", Base: 52000, BaseLabel: "base €52k",
@@ -142,8 +163,8 @@ func heat() chart.Heat {
 func draw(t *testing.T, r *chart.Renderer, name string, table bool, w io.Writer) error {
 	t.Helper()
 	switch name {
-	case "exceedance", "scatter", "fan", "losses":
-		p := map[string]func() chart.Plot{"exceedance": exceedance, "scatter": scatter, "fan": fan, "losses": losses}[name]()
+	case "exceedance", "scatter", "fan", "losses", "day":
+		p := map[string]func() chart.Plot{"exceedance": exceedance, "scatter": scatter, "fan": fan, "losses": losses, "day": day}[name]()
 		if table {
 			return r.PlotTable(w, p)
 		}
@@ -175,7 +196,7 @@ func draw(t *testing.T, r *chart.Renderer, name string, table bool, w io.Writer)
 	return nil
 }
 
-var examples = []string{"exceedance", "scatter", "fan", "bars", "signed", "histogram", "tornado", "heat", "losses", "zeros"}
+var examples = []string{"exceedance", "scatter", "fan", "bars", "signed", "histogram", "tornado", "heat", "losses", "zeros", "day"}
 
 func newRenderer(t testing.TB) *chart.Renderer {
 	t.Helper()
@@ -242,7 +263,7 @@ func TestDrawAllocates(t *testing.T) {
 	for _, name := range examples {
 		for _, table := range []bool{false, true} {
 			p, b, h, tr, ht := exceedance(), bars(), histogram(), tornado(), heat()
-			sc, fa, sg, lo, ze := scatter(), fan(), signed(), losses(), zeros()
+			sc, fa, sg, lo, ze, da := scatter(), fan(), signed(), losses(), zeros(), day()
 			n := testing.AllocsPerRun(20, func() {
 				var err error
 				switch {
@@ -270,6 +291,10 @@ func TestDrawAllocates(t *testing.T) {
 					err = r.Plot(io.Discard, lo)
 				case name == "losses":
 					err = r.PlotTable(io.Discard, lo)
+				case name == "day" && !table:
+					err = r.Plot(io.Discard, da)
+				case name == "day":
+					err = r.PlotTable(io.Discard, da)
 				case name == "zeros" && !table:
 					err = r.Histogram(io.Discard, ze)
 				case name == "zeros":
@@ -311,7 +336,7 @@ func TestRefusals(t *testing.T) {
 		{"plot past points", func(w io.Writer) error { return small.Plot(w, pt(make([]float64, 5), make([]float64, 5))) }, "points past the capacity"},
 		{"plot past series", func(w io.Writer) error {
 			return small.Plot(w, chart.Plot{Series: make([]chart.Series, 2), Marks: make([]chart.Mark, 1)})
-		}, "series and marks past"},
+		}, "series, marks and reference lines past"},
 		{"plot past text", func(w io.Writer) error {
 			p := pt([]float64{1}, []float64{1})
 			p.Title = strings.Repeat("x", 65)
@@ -385,6 +410,72 @@ func TestRefusals(t *testing.T) {
 			p.X = chart.Axis{Min: nan, Max: 1}
 			return r.Plot(w, p)
 		}, "not finite"},
+		{"step below 0", func(w io.Writer) error {
+			p := pt([]float64{1}, []float64{1})
+			p.X.Step = -1
+			return r.Plot(w, p)
+		}, "x axis: its Step"},
+		{"step nan", func(w io.Writer) error {
+			p := pt([]float64{1}, []float64{1})
+			p.X.Step = nan
+			return r.Plot(w, p)
+		}, "its Step is not above 0"},
+		{"step on a log axis", func(w io.Writer) error {
+			p := pt([]float64{1}, []float64{1})
+			p.Y = chart.Axis{Scale: chart.Log, Step: 1}
+			return r.Plot(w, p)
+		}, "y axis: a Step on a scale that is not linear"},
+		{"step and ticks", func(w io.Writer) error {
+			p := pt([]float64{1}, []float64{1})
+			p.X = chart.Axis{Step: 1, Ticks: []float64{1}}
+			return r.Plot(w, p)
+		}, "both a Step and Ticks"},
+		{"step too small", func(w io.Writer) error {
+			p := pt([]float64{1}, []float64{1})
+			p.X = chart.Axis{Max: 65, Step: 1}
+			return r.Plot(w, p)
+		}, "more than 64 ticks"},
+		{"ticks too many", func(w io.Writer) error {
+			p := pt([]float64{1}, []float64{1})
+			p.X.Ticks = make([]float64, 65)
+			return r.Plot(w, p)
+		}, "ticks on the x axis past the capacity of 64"},
+		{"ticks not finite", func(w io.Writer) error {
+			p := pt([]float64{1}, []float64{1})
+			p.X.Ticks = []float64{1, math.Inf(1)}
+			return r.Plot(w, p)
+		}, "x axis tick 1: not a finite value"},
+		{"ticks not rising", func(w io.Writer) error {
+			p := pt([]float64{1}, []float64{1})
+			p.Y.Ticks = []float64{1, 1}
+			return r.Plot(w, p)
+		}, "y axis tick 1: not above the one before"},
+		{"minor below 0", func(w io.Writer) error {
+			p := pt([]float64{1}, []float64{1})
+			p.X.Minor = -1
+			return r.Plot(w, p)
+		}, "its Minor is not from 0 to 10"},
+		{"minor too many", func(w io.Writer) error {
+			p := pt([]float64{1}, []float64{1})
+			p.X.Minor = 11
+			return r.Plot(w, p)
+		}, "its Minor is not from 0 to 10"},
+		{"minor of a list", func(w io.Writer) error {
+			p := pt([]float64{1}, []float64{1})
+			p.X = chart.Axis{Minor: 2, Ticks: []float64{1}}
+			return r.Plot(w, p)
+		}, "which a list of Ticks has none of"},
+		{"reference line", func(w io.Writer) error {
+			p := pt([]float64{1}, []float64{1})
+			p.RefLines = []chart.RefLine{{At: nan}}
+			return r.Plot(w, p)
+		}, "reference line 0"},
+		{"histogram step", func(w io.Writer) error {
+			return r.Histogram(w, chart.Histogram{Edges: []float64{0, 200}, Counts: []float64{1}, X: chart.Axis{Step: 1}})
+		}, "more than 64 ticks"},
+		{"only a reference line", func(w io.Writer) error {
+			return r.Plot(w, chart.Plot{RefLines: []chart.RefLine{{At: 1}, {OnX: true, At: 1}}})
+		}, "nothing to draw"},
 		{"plot empty", func(w io.Writer) error {
 			p := pt([]float64{0, -1}, []float64{1, 2})
 			p.X.Scale = chart.Log
@@ -472,7 +563,7 @@ func TestEscaped(t *testing.T) {
 	bad := `<b x="1">&'`
 	p := chart.Plot{Title: bad, Desc: bad, X: chart.Axis{Label: bad, Format: chart.Format{Prefix: bad, Suffix: bad}}, Y: chart.Axis{Label: bad},
 		Series: []chart.Series{{Name: bad, X: []float64{1, 2}, Y: []float64{1, 2}}, {Name: bad, X: []float64{1}, Y: []float64{3}}},
-		Marks:  []chart.Mark{{X: 1, Y: 1, Label: bad}}, LoLabel: bad}
+		Marks:  []chart.Mark{{X: 1, Y: 1, Label: bad}}, LoLabel: bad, RefLines: []chart.RefLine{{At: 2, Label: bad}}}
 	var b bytes.Buffer
 	if err := r.Plot(&b, p); err != nil {
 		t.Fatal(err)
@@ -586,7 +677,7 @@ func TestSameAgain(t *testing.T) {
 
 // TestStylesheet: the stylesheet styles the classes the charts carry.
 func TestStylesheet(t *testing.T) {
-	for _, c := range []string{".gw-chart", ".s1", ".s2", ".band", ".line", ".ramp-6", ".on-dark", ".low", ".high", ".hit", ".mark-leader", ".gw-chart-table"} {
+	for _, c := range []string{".gw-chart", ".s1", ".s2", ".band", ".line", ".ramp-6", ".on-dark", ".low", ".high", ".hit", ".mark-leader", ".minor", ".ref", ".key", ".gw-chart-table"} {
 		if !strings.Contains(chart.Stylesheet, c) {
 			t.Errorf("the stylesheet has no %s", c)
 		}

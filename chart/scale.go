@@ -31,6 +31,18 @@ type Axis struct {
 	// Threshold is where a SymLog scale's linear part ends, either side
 	// of 0; it must be above 0. The other scales do not read it.
 	Threshold float64
+	// Step is the step between a linear axis's ticks, and Ticks the
+	// ticks of an axis of any scale, rising; the chart chooses them when
+	// neither is given. Those outside the range are not drawn, and a
+	// linear range found runs out to a Step's ticks but ends at the
+	// values with Ticks listed. An axis has 64 ticks at most.
+	Step  float64
+	Ticks []float64
+	// Minor, above 1, asks for minor ticks, marks with no label or grid
+	// line: on a linear axis, that many parts to each step, 10 at most;
+	// on the others, 2 to 9 times each power of ten. None are drawn where
+	// they would stand closer than 2 units.
+	Minor int
 }
 
 // The natural logs log10 is built from, as their literals round.
@@ -64,14 +76,15 @@ func log10(x float64) float64 {
 // at its greatest, and lists its ticks.
 type scale struct {
 	kind      Scale
-	spacing   uint8   // how the ticks are spaced
-	lo, hi    float64 // the range: values, or on a log or symmetric log scale their places on it
-	a, b      float64 // where lo and hi are drawn
-	step      float64 // the step of stepTicks
-	first     float64 // the least tick: a value for stepTicks, the power for powerTicks, the place in the order of oneTwoFive or symPowers
-	n         int     // the ticks of a log or symmetric log scale
-	threshold float64 // a symmetric log scale's
-	power     int     // the least power of ten past the threshold
+	spacing   uint8     // how the ticks are spaced
+	lo, hi    float64   // the range: values, or on a log or symmetric log scale their places on it
+	a, b      float64   // where lo and hi are drawn
+	step      float64   // the step of stepTicks
+	first     float64   // the least tick: a value for stepTicks, the power for powerTicks, the place in the order of oneTwoFive or symPowers
+	n         int       // the ticks of a log or symmetric log scale
+	threshold float64   // a symmetric log scale's
+	power     int       // the least power of ten past the threshold
+	list      []float64 // the host's ticks, of listTicks
 }
 
 // How a scale's ticks are spaced.
@@ -80,6 +93,7 @@ const (
 	powerTicks              // the powers of ten
 	oneTwoFive              // 1, 2 and 5 times the powers of ten
 	symPowers               // 0, a threshold either side of it, and the powers of ten past that
+	listTicks               // the host's, from the first inside the range
 )
 
 // tickTol is how far, relatively, a tick may lie past a log scale's
@@ -89,14 +103,24 @@ const tickTol = 1e-9
 // linearScale is a linear scale over lo to hi, out to the ticks either
 // side unless fixed.
 func linearScale(lo, hi float64, fixed bool) scale {
-	if hi <= lo {
-		d := abs(lo) / 2
-		if d == 0 {
-			d = 0.5
-		}
-		lo, hi = lo-d, hi+d
+	lo, hi = widen(lo, hi)
+	return linearSteps(lo, hi, niceStep((hi-lo)/5), fixed)
+}
+
+// widen is lo to hi, or for a single value a range about it.
+func widen(lo, hi float64) (from, to float64) {
+	if hi > lo {
+		return lo, hi
 	}
-	step := niceStep((hi - lo) / 5)
+	d := abs(lo) / 2
+	if d == 0 {
+		d = 0.5
+	}
+	return lo - d, hi + d
+}
+
+// linearSteps is a linear scale over lo to hi with ticks step apart.
+func linearSteps(lo, hi, step float64, fixed bool) scale {
 	if !fixed {
 		lo, hi = float64(math.Floor(lo/step)*step), float64(math.Ceil(hi/step)*step)
 	}
@@ -189,33 +213,34 @@ func niceStep(raw float64) float64 {
 	return float64(10 * p)
 }
 
-// at is where value v is drawn; on a log scale a value at or below 0
-// is drawn at the least.
+// at is where value v is drawn.
 func (s *scale) at(v float64) float64 {
-	t := v
+	return s.a + float64((s.b-s.a)*float64((s.place(v)-s.lo)/(s.hi-s.lo)))
+}
+
+// place is value v's place on the scale, from lo to hi inside its range;
+// on a log scale a value at or below 0 is at the least.
+func (s *scale) place(v float64) float64 {
 	switch s.kind {
 	case Linear:
 	case Log:
-		t = s.lo
-		if v > 0 {
-			t = log10(v)
+		if v <= 0 {
+			return s.lo
 		}
+		return log10(v)
 	case SymLog:
-		t = symlog(v, s.threshold)
+		return symlog(v, s.threshold)
 	}
-	return s.a + float64((s.b-s.a)*float64((t-s.lo)/(s.hi-s.lo)))
+	return v
 }
 
 // ticks is how many ticks the scale has.
 func (s *scale) ticks() int {
-	if s.kind != Linear {
+	if s.kind != Linear || s.spacing == listTicks {
 		return s.n
 	}
 	return min(int(math.Floor((s.hi-s.first)/s.step+1e-9))+1, maxTicks)
 }
-
-// maxTicks bounds a linear scale's ticks, for a range a host fixed.
-const maxTicks = 64
 
 // tick is the value of tick k.
 func (s *scale) tick(k int) float64 {
@@ -226,18 +251,17 @@ func (s *scale) tick(k int) float64 {
 		return oneTwoFiveAt(int(s.first) + k)
 	case symPowers:
 		return s.symLogTick(int(s.first) + k)
+	case listTicks:
+		return s.list[int(s.first)+k]
 	}
 	return s.first + float64(float64(k)*s.step)
 }
 
 // tickFormat is the format an axis's ticks are written in: the axis's,
-// or on a log or symmetric log scale with as many more digits as it
-// takes for no two ticks to read the same, up to 15.
+// with as many more digits as it takes for no two ticks to read the
+// same, up to 15.
 func (r *Renderer) tickFormat(a *Axis, s *scale) Format {
 	f := a.Format
-	if s.kind == Linear {
-		return f
-	}
 	// bound: 15 digits
 	for digitsOf(f) < 15 && !r.distinct(s, f) {
 		f.Digits = digitsOf(f) + 1
@@ -260,6 +284,9 @@ func digitsOf(f Format) int {
 // format f. The ticks are in order, so two that do are next to each
 // other.
 func (r *Renderer) distinct(s *scale, f Format) bool {
+	if s.ticks() < 1 {
+		return true
+	}
 	r.keep(r.format(s.tick(0), f))
 	// bound: the ticks, maxTicks or the table's 61 powers either side of 0
 	for k := 1; k < s.ticks(); k++ {

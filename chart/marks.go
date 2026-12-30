@@ -20,6 +20,14 @@ type spot struct {
 	end    bool
 }
 
+// anchor is the end of a label's text that is at the spot.
+func (s spot) anchor() string {
+	if s.end {
+		return "end"
+	}
+	return "start"
+}
+
 // spotAt is spot i of those tried, in order: the four beside the mark,
 // below left first, then above right, above left and below right; and
 // then the same further out, nearest first, joined to the mark by a
@@ -66,10 +74,10 @@ func (r *Renderer) placeLabel(p *Plot, f *plotFrame, cx, cy float64, n int) (spo
 }
 
 // clear reports whether box b lies inside the plot's area and crosses
-// no series line, dot, mark or label placed. A band or a grid line may
-// be crossed.
+// no series line, dot, mark, reference line or label placed. A band or a
+// grid line may be crossed.
 func (r *Renderer) clear(p *Plot, f *plotFrame, b box) bool {
-	if b.x0 < f.x.a || b.x1 > f.x.b || b.y0 < f.top || b.y1 > f.bottom {
+	if !f.surrounds(b) || refCrosses(p, f, b) {
 		return false
 	}
 	for _, q := range r.boxes {
@@ -78,7 +86,7 @@ func (r *Renderer) clear(p *Plot, f *plotFrame, b box) bool {
 		}
 	}
 	for i := range p.Marks {
-		if m := &p.Marks[i]; markKept(p, m) && dotIn(f.x.at(m.X), f.y.at(m.Y), b) {
+		if m := &p.Marks[i]; markDrawn(p, f, m) && dotIn(f.x.at(m.X), f.y.at(m.Y), b) {
 			return false
 		}
 	}
@@ -110,10 +118,15 @@ func seriesCrosses(p *Plot, f *plotFrame, s *Series, b box) bool {
 	return false
 }
 
-// markKept reports whether mark m is drawn: on a log axis, a value of 0
-// or less is not.
+// markKept reports whether mark m counts towards the range: on a log
+// axis, a value of 0 or less does not.
 func markKept(p *Plot, m *Mark) bool {
 	return (p.X.Scale != Log || m.X > 0) && (p.Y.Scale != Log || m.Y > 0)
+}
+
+// markDrawn reports whether mark m is drawn: kept, and in the area.
+func markDrawn(p *Plot, f *plotFrame, m *Mark) bool {
+	return markKept(p, m) && f.area().holds(f.x.at(m.X), f.y.at(m.Y))
 }
 
 // overlaps reports whether boxes a and b share any area.
@@ -126,32 +139,39 @@ func dotIn(x, y float64, b box) bool {
 	return overlaps(box{x - pointR, y - pointR, x + pointR, y + pointR}, b)
 }
 
-// crosses reports whether the segment from x0, y0 to x1, y1 meets box b,
-// by clipping it to each of the box's sides in turn (Liang–Barsky).
+// crosses reports whether the segment from x0, y0 to x1, y1 meets box b.
 func crosses(x0, y0, x1, y1 float64, b box) bool {
-	t0, t1 := 0.0, 1.0
+	_, _, ok := clip(x0, y0, x1, y1, b)
+	return ok
+}
+
+// clip is the part of the segment from x0, y0 to x1, y1 in box b, from
+// t0 to t1 of the way along it, and whether there is any, found by
+// clipping it to each of the box's sides in turn (Liang–Barsky).
+func clip(x0, y0, x1, y1 float64, b box) (t0, t1 float64, ok bool) {
+	t0, t1 = 0.0, 1.0
 	dx, dy := x1-x0, y1-y0
 	sides := [4][2]float64{{-dx, x0 - b.x0}, {dx, b.x1 - x0}, {-dy, y0 - b.y0}, {dy, b.y1 - y0}}
 	for _, e := range sides {
 		q, d := e[1], e[0]
 		if d == 0 {
 			if q < 0 {
-				return false
+				return 0, 0, false
 			}
 			continue
 		}
 		t := q / d
 		if d < 0 {
 			if t > t1 {
-				return false
+				return 0, 0, false
 			}
 			t0 = max(t0, t)
 		} else {
 			if t < t0 {
-				return false
+				return 0, 0, false
 			}
 			t1 = min(t1, t)
 		}
 	}
-	return true
+	return t0, t1, true
 }

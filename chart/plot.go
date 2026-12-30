@@ -36,13 +36,19 @@ type Mark struct {
 // exceedance curve (both axes Log, the band the host's error), a
 // scatter (Points) or a line of two figures, and a fan over periods (a
 // Line with its band, and Points for the exact points). LoLabel and
-// HiLabel head the band's columns in its table.
+// HiLabel head the band's columns in its table. RefLines are drawn
+// across it. More than one series are named by a legend, or with
+// EndNames beside the ends of their lines, unless the names would
+// overlap or cross a line there. With a range fixed inside the values,
+// what is drawn is cut at its edge, and the table still lists them all.
 type Plot struct {
 	Title, Desc      string
 	X, Y             Axis
 	Series           []Series
 	Marks            []Mark
 	LoLabel, HiLabel string
+	RefLines         []RefLine
+	EndNames         bool
 }
 
 // The plot's frame: its height and the room kept around the area the
@@ -63,6 +69,7 @@ type plotFrame struct {
 	x, y        scale
 	xf, yf      Format
 	top, bottom float64 // the area's top and bottom
+	named       bool    // the series are named beside their ends
 }
 
 // Plot draws plot p to w.
@@ -73,17 +80,18 @@ func (r *Renderer) Plot(w io.Writer, p Plot) error {
 	}
 	r.begin(w, "plot", plotHeight, p.Title, p.Desc)
 	r.axes(&p.X, &p.Y, &f)
+	r.refLines(&p, &f)
 	for k := range p.Series {
 		r.plotSeries(&p, &f, k)
 	}
+	r.boxes = r.boxes[:0]
+	if f.named {
+		r.endNames(&p, &f)
+	}
+	r.refLabels(&p, &f)
 	r.plotMarks(&p, &f)
-	if len(p.Series) > 1 {
-		r.o.Str(`<g class="legend">`)
-		x := f.x.a
-		for k := range p.Series {
-			x = r.swatch(x, 14, k, "", p.Series[k].Name)
-		}
-		r.o.Str("</g>")
+	if len(p.Series) > 1 && !f.named {
+		r.legend(&p, &f)
 	}
 	r.plotHits(&p, &f)
 	return r.end()
@@ -92,8 +100,8 @@ func (r *Renderer) Plot(w io.Writer, p Plot) error {
 // checkPlot refuses a plot past the capacities, of lengths that do not
 // match or of values that are not finite.
 func (r *Renderer) checkPlot(p *Plot) error {
-	if n := len(p.Series) + len(p.Marks); n > r.caps.Series {
-		return capErr("series and marks", n, r.caps.Series)
+	if n := len(p.Series) + len(p.Marks) + len(p.RefLines); n > r.caps.Series {
+		return capErr("series, marks and reference lines", n, r.caps.Series)
 	}
 	var t text
 	t.add(p.Title)
@@ -124,6 +132,12 @@ func (r *Renderer) checkPlot(p *Plot) error {
 			return refuse("mark", i, "not a finite value within 1e30")
 		}
 		t.add(m.Label)
+	}
+	for i := range p.RefLines {
+		if checkValue("reference line", i, p.RefLines[i].At) != nil {
+			return refuse("reference line", i, "not a finite value within 1e30")
+		}
+		t.add(p.RefLines[i].Label)
 	}
 	if err := checkAxis("x axis", &p.X); err != nil {
 		return err
@@ -157,13 +171,16 @@ func checkSeries(k int, s *Series) error {
 }
 
 // checkAxis refuses an axis of no such scale, a symmetric log one with
-// no threshold, or a range that is not finite, runs backwards, or on a
-// log scale is not above 0.
+// no threshold, ticks it cannot have, or a range that is not finite,
+// runs backwards, or on a log scale is not above 0.
 func checkAxis(what string, a *Axis) error {
 	if a.Scale > SymLog {
 		return refuse(what, -1, "no such Scale")
 	}
 	if err := checkThreshold(what, a); err != nil {
+		return err
+	}
+	if err := checkTicks(what, a); err != nil {
 		return err
 	}
 	if checkValue(what, -1, a.Min) != nil || checkValue(what, -1, a.Max) != nil {
@@ -202,12 +219,38 @@ func (v *valueRange) add(x float64, log bool) {
 	v.lo, v.hi = min(v.lo, x), max(v.hi, x)
 }
 
-// plotFrame checks p and finds its scales.
+// plotFrame checks p and finds its scales, and whether its series are
+// named beside their ends.
 func (r *Renderer) plotFrame(p *Plot) (plotFrame, error) {
 	if err := r.checkPlot(p); err != nil {
 		return plotFrame{}, err
 	}
-	var xs, ys valueRange
+	xs, ys := plotRanges(p)
+	if !xs.any {
+		return plotFrame{}, ErrEmpty
+	}
+	for i := range p.RefLines {
+		if l := &p.RefLines[i]; l.OnX {
+			xs.add(l.At, p.X.Scale == Log)
+		} else {
+			ys.add(l.At, p.Y.Scale == Log)
+		}
+	}
+	if p.EndNames && len(p.Series) > 1 {
+		f, err := r.frame(&p.X, &p.Y, xs, ys, false, endRoom(p))
+		if err != nil {
+			return f, err
+		}
+		if f.named = r.endsClear(p, &f); f.named {
+			return f, nil
+		}
+	}
+	return r.frame(&p.X, &p.Y, xs, ys, len(p.Series) > 1, 0)
+}
+
+// plotRanges is what the series, their bands and the marks span on each
+// axis.
+func plotRanges(p *Plot) (xs, ys valueRange) {
 	xlog, ylog := p.X.Scale == Log, p.Y.Scale == Log
 	for k := range p.Series {
 		s := &p.Series[k]
@@ -223,22 +266,26 @@ func (r *Renderer) plotFrame(p *Plot) (plotFrame, error) {
 			}
 		}
 	}
-	for _, m := range p.Marks {
-		if markKept(p, &m) {
+	for i := range p.Marks {
+		if m := &p.Marks[i]; markKept(p, m) {
 			xs.add(m.X, xlog)
 			ys.add(m.Y, ylog)
 		}
 	}
-	if !xs.any {
-		return plotFrame{}, ErrEmpty
-	}
-	return r.frame(&p.X, &p.Y, xs, ys, len(p.Series) > 1), nil
+	return xs, ys
 }
 
 // frame is the frame of a chart on axes x and y over the values given,
-// with room for a legend above.
-func (r *Renderer) frame(xa, ya *Axis, xs, ys valueRange, legend bool) plotFrame {
-	f := plotFrame{x: axisScale(xa, xs), y: axisScale(ya, ys), top: plotTop, bottom: plotHeight - plotBottom}
+// with room for a legend above, and the room given or more at the right.
+func (r *Renderer) frame(xa, ya *Axis, xs, ys valueRange, legend bool, right float64) (plotFrame, error) {
+	f := plotFrame{top: plotTop, bottom: plotHeight - plotBottom}
+	var err error
+	if f.x, err = r.axisScale("x axis", xa, xs, false); err != nil {
+		return f, err
+	}
+	if f.y, err = r.axisScale("y axis", ya, ys, false); err != nil {
+		return f, err
+	}
 	if legend {
 		f.top += legendRoom
 	}
@@ -249,26 +296,38 @@ func (r *Renderer) frame(xa, ya *Axis, xs, ys valueRange, legend bool) plotFrame
 	}
 	// The last tick's label is centred on the right edge, so as much
 	// room is kept past it as half its width.
-	last := float64(width(r.valueWidth(f.x.tick(f.x.ticks()-1), f.xf))/2) + 2
-	f.x.a, f.x.b = left, Width-max(plotRight, last)
+	last := 0.0
+	if n := f.x.ticks(); n > 0 {
+		last = float64(width(r.valueWidth(f.x.tick(n-1), f.xf))/2) + 2
+	}
+	f.x.a, f.x.b = left, Width-max(plotRight, last, right)
 	f.y.a, f.y.b = f.bottom, f.top
-	return f
+	return f, nil
 }
 
-// axisScale is the scale of axis a over the values drawn on it.
-func axisScale(a *Axis, v valueRange) scale {
+// axisScale is the scale of axis a over the values drawn on it; with
+// exact, a linear one ends at them too.
+func (r *Renderer) axisScale(what string, a *Axis, v valueRange, exact bool) (scale, error) {
 	lo, hi := v.lo, v.hi
 	if fixed(a) {
 		lo, hi = a.Min, a.Max
 	}
+	var s scale
 	switch a.Scale {
 	case Linear:
+		var err error
+		if s, err = r.linearAxis(what, a, lo, hi, exact || fixed(a)); err != nil {
+			return s, err
+		}
 	case Log:
-		return logScale(lo, hi)
+		s = logScale(lo, hi)
 	case SymLog:
-		return symLogScale(lo, hi, a.Threshold)
+		s = symLogScale(lo, hi, a.Threshold)
 	}
-	return linearScale(lo, hi, fixed(a))
+	if len(a.Ticks) > 0 {
+		s.setTicks(a.Ticks)
+	}
+	return s, nil
 }
 
 // tickChars is the widest of an axis's tick labels, in characters.
@@ -295,6 +354,7 @@ func (r *Renderer) axes(xa, ya *Axis, f *plotFrame) {
 	o.Str(`</g><g class="axes">`)
 	r.line("axis x", f.x.a, f.bottom, f.x.b, f.bottom)
 	r.line("axis y", f.x.a, f.top, f.x.a, f.bottom)
+	r.minorTicks(xa, ya, f)
 	for k := range f.x.ticks() {
 		r.textOpen(f.x.at(f.x.tick(k)), f.bottom+tickDrop, "middle", "tick x")
 		r.value(f.x.tick(k), f.xf)
@@ -336,7 +396,7 @@ func (r *Renderer) plotSeries(p *Plot, f *plotFrame, k int) {
 	}
 	if s.Draw != Line {
 		for i := range s.X {
-			if kept(p, s, i) {
+			if kept(p, s, i) && f.area().holds(f.x.at(s.X[i]), f.y.at(s.Y[i])) {
 				r.point(p, f, s, i, "point")
 			}
 		}
@@ -348,6 +408,11 @@ func (r *Renderer) plotSeries(p *Plot, f *plotFrame, k int) {
 func (r *Renderer) band(p *Plot, f *plotFrame, s *Series) {
 	o := r.o
 	o.Str(`<path class="band" d="`)
+	if f.leaves(p, s) {
+		r.cutBand(p, f, s)
+		o.Str(`"/>`)
+		return
+	}
 	cmd := byte('M')
 	for i := range s.X {
 		if kept(p, s, i) {
@@ -370,6 +435,11 @@ func (r *Renderer) band(p *Plot, f *plotFrame, s *Series) {
 func (r *Renderer) path(p *Plot, f *plotFrame, s *Series) {
 	o := r.o
 	o.Str(`<path class="line" d="`)
+	if f.leaves(p, s) {
+		r.cutLine(p, f, s)
+		o.Str(`"/>`)
+		return
+	}
 	cmd := byte('M')
 	for i := range s.X {
 		if kept(p, s, i) {
@@ -430,10 +500,9 @@ func (r *Renderer) plotMarks(p *Plot, f *plotFrame) {
 	}
 	o := r.o
 	o.Str(`<g class="marks">`)
-	r.boxes = r.boxes[:0]
 	for i := range p.Marks {
 		m := &p.Marks[i]
-		if !markKept(p, m) {
+		if !markDrawn(p, f, m) {
 			continue
 		}
 		cx, cy := f.x.at(m.X), f.y.at(m.Y)
@@ -453,22 +522,15 @@ func (r *Renderer) plotMarks(p *Plot, f *plotFrame) {
 		r.value(m.Y, p.Y.Format)
 		r.titleClose()
 		o.Str("</circle>")
-		anchor := "start"
-		if at.end {
-			anchor = "end"
-		}
-		r.label(float64(cx+at.dx), float64(cy+at.dy), anchor, "mark-label", m.Label, markChars)
-		// The marks with the series are within the capacity the boxes
-		// were made for (checkPlot).
-		n := len(r.boxes)
-		r.boxes = r.boxes[:n+1]
-		r.boxes[n] = b
+		r.label(float64(cx+at.dx), float64(cy+at.dy), at.anchor(), "mark-label", m.Label, markChars)
+		r.taken(b)
 	}
 	o.Str("</g>")
 }
 
 // plotHits writes a strip for each point of a series drawn as a line
-// alone, which has no dots to hover, across the plot's height.
+// alone, which has no dots to hover, across the plot's height; a point
+// above or below the area has one too, so that its value can be read.
 func (r *Renderer) plotHits(p *Plot, f *plotFrame) {
 	o := r.o
 	o.Str(`<g class="hits">`)
@@ -478,7 +540,7 @@ func (r *Renderer) plotHits(p *Plot, f *plotFrame) {
 			continue
 		}
 		for i := range s.X {
-			if !kept(p, s, i) {
+			if !kept(p, s, i) || !f.area().holds(f.x.at(s.X[i]), f.top) {
 				continue
 			}
 			o.Str(`<rect class="hit `)

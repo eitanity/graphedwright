@@ -36,7 +36,7 @@ const MaxCap = 1 << 20
 // Caps are a renderer's capacities: what one chart may hold.
 type Caps struct {
 	Points int // the points of a plot's series together, a histogram's bins, a heat table's cells
-	Series int // a plot's series and its marks together
+	Series int // a plot's series, its marks and its reference lines together
 	Rows   int // bars, a tornado's rows, a heat table's rows and its columns each
 	Text   int // the bytes of every string a chart holds, together
 }
@@ -54,7 +54,9 @@ type Renderer struct {
 	keys  []float64 // what the rows are ordered by
 	num   []byte    // a value formatted, to measure and to write
 	prev  []byte    // the tick before, formatted, to compare
-	boxes []box     // the mark labels placed so far
+	boxes []box     // the labels placed so far
+	piece polygon   // a piece of a band, as it is cut
+	whole polygon   // the piece before the cut being made
 }
 
 // Caps are the renderer's capacities.
