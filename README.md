@@ -23,9 +23,9 @@ imports only merilo's `fsm`, which itself imports nothing.
   containers such as system or trust boundaries are laid out as a block.
 - **SVG** written as text, the same byte for byte everywhere, with every
   element addressable by ID and class for styling and scripting.
-- **Charts** from plain values: plots on linear or log axes with bands
-  and marks, bars, histograms, tornadoes and heat tables, each with its
-  values as an HTML table.
+- **Charts** from plain values: plots on linear, log or symmetric log
+  axes with bands and marks, bars, histograms, tornadoes and heat
+  tables, each with its values as an HTML table.
 - **An editor in the browser:**
   - adding and connecting shapes, and choosing the kind of line;
   - moving shapes into and out of containers, and resizing shapes and

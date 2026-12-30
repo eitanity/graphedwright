@@ -64,9 +64,9 @@ func (r *Renderer) Caps() Caps { return r.caps }
 // Format of a value within MaxValue.
 const numRoom = 96
 
-// MaxValue is the largest magnitude a chart takes, and on a log scale
-// MinLog the smallest positive value: the range its exact powers of ten
-// cover.
+// MaxValue is the largest magnitude a chart takes, and MinLog the
+// smallest positive value on a log scale and the least Threshold: the
+// range the exact powers of ten cover.
 const (
 	MaxValue = 1e30
 	MinLog   = 1e-30

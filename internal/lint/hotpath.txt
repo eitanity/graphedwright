@@ -42,5 +42,6 @@ chart/histogram.go
 chart/marks.go
 chart/plot.go
 chart/scale.go
+chart/symlog.go
 chart/table.go
 chart/tornado.go

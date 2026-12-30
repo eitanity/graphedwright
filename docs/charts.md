@@ -29,9 +29,9 @@ version.
 
 | Draw | Table | What it shows |
 |---|---|---|
-| `Plot` | `PlotTable` | series of points on two axes, linear or log, each a line, dots or both, with an optional band and labelled marks |
+| `Plot` | `PlotTable` | series of points on two axes, linear, log or symmetric log, each a line, dots or both, with an optional band and labelled marks |
 | `Bars` | `BarsTable` | a value per label in one or two series, as given or largest first, with an optional "others" row |
-| `Histogram` | `HistogramTable` | counts in bins between rising edges |
+| `Histogram` | `HistogramTable` | counts in bins between rising edges, on linear or symmetric log axes |
 | `Tornado` | `TornadoTable` | each input's outcome at its low and its high setting, against a base, widest at the top |
 | `Heat` | `HeatTable` | a cell per row and column, shaded from 0 to the largest |
 
@@ -47,22 +47,47 @@ A plot covers several familiar charts:
 
 On a log axis a value of 0 or less is left out, with its point.
 
+**Zeros beside values over many decades.** Use a symmetric log axis,
+`SymLog`, for a quantity that is often exactly zero, or of either sign,
+and otherwise runs over many decades, such as a year's losses:
+
+```go
+X: chart.Axis{Label: "loss", Scale: chart.SymLog, Threshold: 1000}
+```
+
+It is close to linear within `Threshold` of zero and logarithmic past
+it: a value x is drawn at sign(x) · log10(1 + |x| / `Threshold`). So
+zero has a place, negative values mirror positive ones, and there is no
+break in between. `Threshold` must be above 0; a chart without one is
+refused. Choose the size below which differences stop mattering, and
+preferably a power of ten, which spaces the ticks evenly: a threshold
+of 900 has a tick right beside the one at 1,000. A histogram takes
+`SymLog` on either axis, and its first bin may begin at 0; it takes no
+`Log` axis.
+
 **Where an axis ends.** A linear axis whose range is found from the
 values runs out to the ticks either side. A log axis ends at the least
 and the greatest value drawn, bands and marks included, with nothing
 added, so the data fill the plot: a curve from 0.04% to 100% is drawn
 from 0.04%, not from 0.01%. A single value takes the decade that holds
 it. A range you fix with `Min` and `Max` is used as given, on either
-scale. A log axis's ticks lie inside its range, and need not fall at
-its ends:
+scale. A symmetric log axis ends as a log axis does, except that a
+single value within the threshold takes the part from 0 to it.
+
+A log axis's ticks lie inside its range, and need not fall at its ends:
 
 - the powers of ten, when there are three or more;
 - otherwise 1, 2 and 5 times each power, when there are two or more;
 - otherwise the steps of a linear axis, so 0.2 to 0.3 has ticks at
   0.2, 0.22, … 0.3, still spaced as on a log scale.
 
-No two ticks of a log axis read the same. A `Format` with too few
-digits for them is given more, for the ticks alone.
+A symmetric log axis's ticks lie inside its range too: 0, the threshold
+either side of it and the powers of ten past that, when there are two or
+more, and otherwise the steps of a linear axis. Data up to 5,000 have no
+tick at 10,000; fix the range to 10,000 to have one.
+
+No two ticks of a log or symmetric log axis read the same. A `Format`
+with too few digits for them is given more, for the ticks alone.
 
 **Where a mark's label goes.** It goes in the first of four places
 whose box crosses no series line, dot, mark or label already placed,

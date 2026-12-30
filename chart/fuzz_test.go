@@ -29,7 +29,7 @@ func FuzzChart(f *testing.F) {
 		n := len(vs) / 2
 		xs, ys := vs[:n], vs[n:2*n]
 		style := chart.Format{Style: chart.Style(mode % 4), Digits: int(mode%7) - 1, Prefix: name}
-		axis := chart.Axis{Label: name, Scale: chart.Scale(mode >> 2 % 3), Format: style}
+		axis := chart.Axis{Label: name, Scale: chart.Scale(mode >> 2 % 4), Threshold: float64(mode % 5), Format: style}
 		names := make([]string, n)
 		for i := range names {
 			names[i] = name
@@ -53,7 +53,7 @@ func FuzzChart(f *testing.F) {
 			p.Marks = []chart.Mark{{X: vs[0], Y: vs[len(vs)-1], Label: name}}
 		}
 		b := chart.Bars{Title: name, Labels: names, Series: []chart.BarSeries{{Name: name, Values: xs}}, Format: style, Order: chart.Order(mode % 3), Top: int(mode % 5), Others: name}
-		h := chart.Histogram{Title: name, X: chart.Axis{Format: style}, Edges: edges, Counts: xs}
+		h := chart.Histogram{Title: name, X: axis, Y: axis, Edges: edges, Counts: xs}
 		tr := chart.Tornado{Title: name, Base: float64(mode), Format: style, Rows: rows, LowName: name}
 		ht := chart.Heat{Title: name, Rows: names[:n/max(cols, 1)], Cols: names[:cols], Cells: cells, Format: style}
 		draws := []func(io.Writer) error{

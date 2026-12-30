@@ -156,11 +156,15 @@ func checkSeries(k int, s *Series) error {
 	return nil
 }
 
-// checkAxis refuses an axis of no such scale, or a range that is not
-// finite, runs backwards, or on a log scale is not above 0.
+// checkAxis refuses an axis of no such scale, a symmetric log one with
+// no threshold, or a range that is not finite, runs backwards, or on a
+// log scale is not above 0.
 func checkAxis(what string, a *Axis) error {
-	if a.Scale > Log {
+	if a.Scale > SymLog {
 		return refuse(what, -1, "no such Scale")
+	}
+	if err := checkThreshold(what, a); err != nil {
+		return err
 	}
 	if checkValue(what, -1, a.Min) != nil || checkValue(what, -1, a.Max) != nil {
 		return refuse(what, -1, "its range is not finite within 1e30")
@@ -257,8 +261,12 @@ func axisScale(a *Axis, v valueRange) scale {
 	if fixed(a) {
 		lo, hi = a.Min, a.Max
 	}
-	if a.Scale == Log {
+	switch a.Scale {
+	case Linear:
+	case Log:
 		return logScale(lo, hi)
+	case SymLog:
+		return symLogScale(lo, hi, a.Threshold)
 	}
 	return linearScale(lo, hi, fixed(a))
 }

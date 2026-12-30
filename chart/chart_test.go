@@ -87,6 +87,35 @@ func histogram() chart.Histogram {
 	}
 }
 
+// losses is a line over values of either sign and many decades, 0 among
+// them, on a symmetric log axis.
+func losses() chart.Plot {
+	return chart.Plot{
+		Title: "Net loss by year",
+		X:     chart.Axis{Label: "year"},
+		Y:     chart.Axis{Label: "net loss", Scale: chart.SymLog, Threshold: 10, Format: chart.Format{Style: chart.Compact, Digits: 1, Prefix: "€"}},
+		Series: []chart.Series{{Name: "net loss",
+			X:  []float64{1, 2, 3, 4, 5, 6},
+			Y:  []float64{0, 5, 50, 5000, 0, -300},
+			Lo: []float64{0, 0, 20, 1000, 0, -800},
+			Hi: []float64{0, 8, 90, 20000, 0, -100}}},
+		Marks:   []chart.Mark{{X: 5, Y: 0, Label: "no loss"}},
+		LoLabel: "low", HiLabel: "high",
+	}
+}
+
+// zeros is a histogram whose first bin begins at 0 on a symmetric log
+// axis.
+func zeros() chart.Histogram {
+	return chart.Histogram{
+		Title:  "Years by loss",
+		X:      chart.Axis{Label: "loss", Scale: chart.SymLog, Threshold: 1000, Format: chart.Format{Style: chart.Compact, Digits: 1}},
+		Y:      chart.Axis{Label: "years"},
+		Edges:  []float64{0, 1000, 3000, 10000, 30000, 100000, 300000},
+		Counts: []float64{620, 40, 110, 130, 80, 20},
+	}
+}
+
 func tornado() chart.Tornado {
 	return chart.Tornado{
 		Title: "Mean total as each input moves", Header: "input", Base: 52000, BaseLabel: "base €52k",
@@ -113,8 +142,8 @@ func heat() chart.Heat {
 func draw(t *testing.T, r *chart.Renderer, name string, table bool, w io.Writer) error {
 	t.Helper()
 	switch name {
-	case "exceedance", "scatter", "fan":
-		p := map[string]func() chart.Plot{"exceedance": exceedance, "scatter": scatter, "fan": fan}[name]()
+	case "exceedance", "scatter", "fan", "losses":
+		p := map[string]func() chart.Plot{"exceedance": exceedance, "scatter": scatter, "fan": fan, "losses": losses}[name]()
 		if table {
 			return r.PlotTable(w, p)
 		}
@@ -125,11 +154,12 @@ func draw(t *testing.T, r *chart.Renderer, name string, table bool, w io.Writer)
 			return r.BarsTable(w, b)
 		}
 		return r.Bars(w, b)
-	case "histogram":
+	case "histogram", "zeros":
+		h := map[string]func() chart.Histogram{"histogram": histogram, "zeros": zeros}[name]()
 		if table {
-			return r.HistogramTable(w, histogram())
+			return r.HistogramTable(w, h)
 		}
-		return r.Histogram(w, histogram())
+		return r.Histogram(w, h)
 	case "tornado":
 		if table {
 			return r.TornadoTable(w, tornado())
@@ -145,7 +175,7 @@ func draw(t *testing.T, r *chart.Renderer, name string, table bool, w io.Writer)
 	return nil
 }
 
-var examples = []string{"exceedance", "scatter", "fan", "bars", "signed", "histogram", "tornado", "heat"}
+var examples = []string{"exceedance", "scatter", "fan", "bars", "signed", "histogram", "tornado", "heat", "losses", "zeros"}
 
 func newRenderer(t testing.TB) *chart.Renderer {
 	t.Helper()
@@ -212,7 +242,7 @@ func TestDrawAllocates(t *testing.T) {
 	for _, name := range examples {
 		for _, table := range []bool{false, true} {
 			p, b, h, tr, ht := exceedance(), bars(), histogram(), tornado(), heat()
-			sc, fa, sg := scatter(), fan(), signed()
+			sc, fa, sg, lo, ze := scatter(), fan(), signed(), losses(), zeros()
 			n := testing.AllocsPerRun(20, func() {
 				var err error
 				switch {
@@ -236,6 +266,14 @@ func TestDrawAllocates(t *testing.T) {
 					err = r.Histogram(io.Discard, h)
 				case name == "histogram":
 					err = r.HistogramTable(io.Discard, h)
+				case name == "losses" && !table:
+					err = r.Plot(io.Discard, lo)
+				case name == "losses":
+					err = r.PlotTable(io.Discard, lo)
+				case name == "zeros" && !table:
+					err = r.Histogram(io.Discard, ze)
+				case name == "zeros":
+					err = r.HistogramTable(io.Discard, ze)
 				case name == "tornado" && !table:
 					err = r.Tornado(io.Discard, tr)
 				case name == "tornado":
@@ -314,6 +352,34 @@ func TestRefusals(t *testing.T) {
 			p.Y = chart.Axis{Scale: chart.Log, Min: -1, Max: 1}
 			return r.Plot(w, p)
 		}, "does not run up"},
+		{"symlog no threshold", func(w io.Writer) error {
+			p := pt([]float64{1}, []float64{1})
+			p.Y.Scale = chart.SymLog
+			return r.Plot(w, p)
+		}, "y axis: a symmetric log scale takes a Threshold above 0"},
+		{"symlog threshold below 0", func(w io.Writer) error {
+			p := pt([]float64{1}, []float64{1})
+			p.X = chart.Axis{Scale: chart.SymLog, Threshold: -1}
+			return r.Plot(w, p)
+		}, "x axis: a symmetric log scale takes a Threshold above 0"},
+		{"symlog threshold nan", func(w io.Writer) error {
+			p := pt([]float64{1}, []float64{1})
+			p.X = chart.Axis{Scale: chart.SymLog, Threshold: nan}
+			return r.Plot(w, p)
+		}, "Threshold above 0"},
+		{"symlog threshold too small", func(w io.Writer) error {
+			p := pt([]float64{1}, []float64{1})
+			p.X = chart.Axis{Scale: chart.SymLog, Threshold: 1e-31}
+			return r.Plot(w, p)
+		}, "from 1e-30 to 1e30"},
+		{"symlog range", func(w io.Writer) error {
+			p := pt([]float64{1}, []float64{1})
+			p.Y = chart.Axis{Scale: chart.SymLog, Threshold: 1, Min: 5, Max: -5}
+			return r.Plot(w, p)
+		}, "does not run up"},
+		{"histogram symlog no threshold", func(w io.Writer) error {
+			return r.Histogram(w, chart.Histogram{Edges: []float64{0, 2}, Counts: []float64{1}, X: chart.Axis{Scale: chart.SymLog}})
+		}, "Threshold above 0"},
 		{"range not finite", func(w io.Writer) error {
 			p := pt([]float64{1}, []float64{1})
 			p.X = chart.Axis{Min: nan, Max: 1}
@@ -359,7 +425,7 @@ func TestRefusals(t *testing.T) {
 		}, "edge 1"},
 		{"histogram log", func(w io.Writer) error {
 			return r.Histogram(w, chart.Histogram{Edges: []float64{1, 2}, Counts: []float64{1}, X: chart.Axis{Scale: chart.Log}})
-		}, "not linear"},
+		}, "log scale, which has no 0"},
 		{"tornado rows", func(w io.Writer) error { return small.Tornado(w, chart.Tornado{Rows: make([]chart.TornadoRow, 3)}) }, "rows past"},
 		{"tornado empty", func(w io.Writer) error { return r.Tornado(w, chart.Tornado{}) }, "nothing to draw"},
 		{"tornado base", func(w io.Writer) error {

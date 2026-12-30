@@ -4,8 +4,8 @@ import "io"
 
 // Histogram is a count for each bin between edges that rise: Counts[i]
 // for the bin from Edges[i] to Edges[i+1], drawn up from 0 side by
-// side. X and Y are its axes, both linear; their labels head its
-// table's columns.
+// side. X and Y are its axes, each linear or symmetric log; their labels
+// head its table's columns.
 type Histogram struct {
 	Title, Desc string
 	X, Y        Axis
@@ -72,8 +72,8 @@ func (r *Renderer) checkHistogram(h *Histogram) error {
 			return refuse("edge", i+1, "not above the one before")
 		}
 	}
-	if h.X.Scale != Linear || h.Y.Scale != Linear {
-		return refuse("histogram", -1, "an axis not linear")
+	if h.X.Scale == Log || h.Y.Scale == Log {
+		return refuse("histogram", -1, "an axis on a log scale, which has no 0")
 	}
 	if err := checkAxis("x axis", &h.X); err != nil {
 		return err
@@ -105,7 +105,7 @@ func (r *Renderer) histogramFrame(h *Histogram) (plotFrame, error) {
 		ys.hi = max(ys.hi, c)
 	}
 	f := r.frame(&h.X, &h.Y, xs, ys, false)
-	if !fixed(&h.X) {
+	if !fixed(&h.X) && h.X.Scale == Linear {
 		// The bins run edge to edge, the ticks within them.
 		a, b := f.x.a, f.x.b
 		f.x = linearScale(xs.lo, xs.hi, true)
