@@ -278,11 +278,15 @@ func main() {
   may be called at any moment, by a simulation as it runs, for one.
   They change in the page only what is drawn otherwise, each element in
   place, so a press, a click or a double-click under way on a name still
-  reaches it. An editor mounted with `NoPatch` draws the whole drawing
-  again instead, and a click under way can be lost, as it can when
-  `Load`, `Layout` or a change of the view does. Where the palette is
-  shown, a mode change shows or hides its bar, which moves the drawing
-  under the pointer.
+  reaches it. Where an edge's label and another edge's annotation would
+  be drawn one over the other, one of them moves along its edge clear of
+  the other, once no gesture is under way. They are placed only when an
+  annotation is longer than it has been since the last `Load` or
+  `Layout`, so figures that count do not make the labels jump. An editor
+  mounted with `NoPatch` draws the whole drawing again instead, and a
+  click under way can be lost, as it can when `Load`, `Layout` or a
+  change of the view does. Where the palette is shown, a mode change
+  shows or hides its bar, which moves the drawing under the pointer.
 - **Showing one document after another:** `Load` of a document at the
   capacities of the one shown keeps the handle's editor, layouter and
   arrays, so nothing is allocated for the capacities. Read each into

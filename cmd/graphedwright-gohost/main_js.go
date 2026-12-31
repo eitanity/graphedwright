@@ -228,6 +228,7 @@ func run(page js.Value, r *report) {
 	titles(page, r)
 	notesRoom(page, r)
 	inPlace(page, r)
+	clearNotes(page, r)
 	gestures(page, r)
 }
 

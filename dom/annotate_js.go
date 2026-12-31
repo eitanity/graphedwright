@@ -4,8 +4,10 @@ import (
 	"slices"
 	"strings"
 	"syscall/js"
+	"unicode/utf8"
 
 	gw "code.eitanity.com/graphedwright"
+	"code.eitanity.com/graphedwright/edit"
 	"code.eitanity.com/graphedwright/svg"
 )
 
@@ -17,8 +19,15 @@ import (
 // drawn otherwise, and SetMode what the mode draws.
 
 // noted shows the annotations the handle has, changing in the page only
-// what they draw otherwise than those drawn last.
+// what they draw otherwise than those drawn last. An edge's label or
+// annotation that they are drawn over is moved clear along its edge
+// first (place).
 func (h *Handle) noted() {
+	// bound: PlaceEdges, past which none is moved
+	for i := range min(h.d.EdgeSlots(), svg.PlaceEdges) {
+		h.wereAt[i] = h.d.Edge(gw.EdgeIndex(i)).LabelAt() //nolint:gosec // bounded by the capacity
+	}
+	h.place()
 	if !h.patch || h.d.View() != h.shown {
 		h.renderAll()
 		return
@@ -35,12 +44,58 @@ func (h *Handle) noted() {
 	// bound: the document's edges
 	for i := range h.d.EdgeSlots() {
 		e := gw.EdgeIndex(i) //nolint:gosec // bounded by the capacity
-		if x := h.d.Edge(e); x.Live() && (h.notesE[i] != h.drawnE[i] || weighed && h.d.Kinds().Edge(x.Kind()).Weighted()) {
+		x := h.d.Edge(e)
+		moved := i < svg.PlaceEdges && x.LabelAt() != h.wereAt[i]
+		if x.Live() && (moved || h.notesE[i] != h.drawnE[i] || weighed && h.d.Kinds().Edge(x.Kind()).Weighted()) {
 			h.patchOne(gw.None, e, true)
 		}
 	}
 	h.keepNotes()
 	h.renderOverlay()
+}
+
+// place moves the texts of edges that the annotations are drawn over
+// clear of them, where it can (svg.PlaceLabelsWith), each annotation
+// taken at the longest it has been: a figure that counts up and down
+// moves nothing, and takes no time, but when it is longer than ever.
+// While a gesture is under way, which may move what a label is placed
+// by, it waits for its end (after).
+func (h *Handle) place() {
+	longer := h.lengthen()
+	h.unplaced = h.unplaced || longer
+	if h.unplaced && h.ed.State() == edit.Idle {
+		h.unplaced = false
+		svg.PlaceLabelsWith(h.d, svg.Options{VertexNotes: h.longV, EdgeNotes: h.longE})
+	}
+}
+
+// lengthen keeps each annotation longer than its longest so far as the
+// longest, and reports whether there was one of an edge, or of a vertex
+// whose name, and so its annotation, is drawn outside its shape.
+func (h *Handle) lengthen() bool {
+	found := false
+	// bound: the document's edges
+	for i := range h.d.EdgeSlots() {
+		if utf8.RuneCountInString(h.notesE[i].Text) > utf8.RuneCountInString(h.longE[i].Text) {
+			h.longE[i], found = h.notesE[i], true
+		}
+	}
+	// bound: the document's vertices
+	for i := range h.d.VertexSlots() {
+		if utf8.RuneCountInString(h.notesV[i].Text) > utf8.RuneCountInString(h.longV[i].Text) {
+			h.longV[i] = h.notesV[i]
+			found = found || h.d.Kinds().LabelBelow(h.d.Vertex(gw.VertexIndex(i)).Kind()) //nolint:gosec // bounded by the capacity
+		}
+	}
+	return found
+}
+
+// placed notes the annotations as those the labels are placed with, by a
+// layout or by a document's loading, which has none.
+func (h *Handle) placed() {
+	copy(h.longV, h.notesV)
+	copy(h.longE, h.notesE)
+	h.unplaced = false
 }
 
 // weighed reports whether an edge's annotation has another weight than
@@ -67,6 +122,7 @@ func (h *Handle) keepNotes() {
 func (h *Handle) makeNotes(c gw.Caps) {
 	h.notesV, h.notesE = make([]svg.Annotation, c.Vertices), make([]svg.Annotation, c.Edges)
 	h.drawnV, h.drawnE = make([]svg.Annotation, c.Vertices), make([]svg.Annotation, c.Edges)
+	h.longV, h.longE = make([]svg.Annotation, c.Vertices), make([]svg.Annotation, c.Edges)
 }
 
 // redrawn makes the page's element el as the one just written to buf is.

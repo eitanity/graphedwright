@@ -170,9 +170,13 @@ type Handle struct {
 	notesE    []svg.Annotation
 	drawnV    []svg.Annotation // the annotations as last drawn (noted)
 	drawnE    []svg.Annotation
-	morph     morpher          // draws an annotated element again in place
-	noteRunes []int            // the length of each of notesV, for a layout (relayout)
-	selV      []gw.VertexIndex // the selection given to the host, which it may change
+	longV     []svg.Annotation // the longest each has been since the labels were last placed by a layout (place)
+	longE     []svg.Annotation
+	wereAt    [svg.PlaceEdges]float64 // where the edges' labels were, as noted began
+	unplaced  bool                    // longV or longE have grown since the labels were placed with them
+	morph     morpher                 // draws an annotated element again in place
+	noteRunes []int                   // the length of each of notesV, for a layout (relayout)
+	selV      []gw.VertexIndex        // the selection given to the host, which it may change
 	selE      []gw.EdgeIndex
 	opts      svg.Options
 	buf       bytes.Buffer
@@ -335,6 +339,7 @@ func (h *Handle) load(d *gw.Document, keep bool) error {
 	}
 	clear(h.notesV)
 	clear(h.notesE)
+	h.placed()
 	// A document laid out as it was read, or read with labels placed
 	// otherwise, takes the places this layout finds.
 	svg.PlaceLabels(d)
@@ -354,7 +359,10 @@ func (h *Handle) load(d *gw.Document, keep bool) error {
 // drawing then shows them once the change being reported is done. Only
 // what they draw otherwise than the last is changed in the page, each
 // element in place, so that a click or a double-click under way on one
-// still reaches it.
+// still reaches it. Where an edge's label and another edge's
+// annotation, longer than it has been, would be drawn one over the
+// other, one moves along its edge clear, where there is room; the rest
+// stay where they are.
 func (h *Handle) Annotate(vertices, edges []svg.Annotation) error {
 	if h.destroyed {
 		return ErrDestroyed
@@ -424,6 +432,7 @@ func (h *Handle) relayout(o layout.Options, flow string) (layout.Result, error) 
 	if err != nil {
 		return layout.Result{}, err
 	}
+	h.placed()
 	svg.PlaceLabelsWith(h.d, svg.Options{VertexNotes: h.notesV, EdgeNotes: h.notesE})
 	h.fitView()
 	h.renderAll()
@@ -607,7 +616,7 @@ func (h *Handle) after(ch gw.Change, err error) error {
 		h.draw(ch, false)
 	}
 	h.d.EndGroup()
-	if h.redraw {
+	if h.redraw || h.unplaced && h.ed.State() == edit.Idle {
 		h.redraw = false
 		h.noted()
 	}

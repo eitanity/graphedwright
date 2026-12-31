@@ -15,8 +15,9 @@ import (
 // layout, and its hit test, finds it there without searching. A label
 // clear at its middle stays there; one clear nowhere goes where it
 // crosses fewest, if that is fewer than at its middle, a vertex, and a
-// vertex's name drawn outside its shape, counted as placeVertex lines: a
-// label across a line is read, one on a box or a text hides it.
+// vertex's name drawn outside its shape, and an annotation, counted as
+// placeVertex lines: a label across a line is read, one on a box or a
+// text hides it.
 // A lane's label, at its lane's point, and an orthogonal edge's on its
 // own last leg, are not moved.
 
@@ -33,15 +34,15 @@ const (
 	placeEnds  = 0.02
 )
 
-// placeVertex is what a vertex under a label counts for, in lines
-// crossed: more than a label crosses in all but the densest drawing.
+// placeVertex is what a vertex, or an annotation, under a label counts
+// for, in lines crossed: more than a label crosses in all but the densest drawing.
 const placeVertex = 64
 
 // PlaceEdges is the most edges a document may have for PlaceLabels to
 // place its labels. Each place a label is tried at is tested against
 // every other edge, so the work grows as the square of the edges: with
 // 128 edges, each label crossed, it takes some 150 ms natively on a
-// desktop machine. Past this a document's labels stay where they are.
+// desktop machine, and with an annotation each some 260. Past this a document's labels stay where they are.
 const PlaceEdges = 128
 
 // PlaceLabels moves each label of d that crosses another edge, label or
@@ -58,7 +59,9 @@ func PlaceLabels(d *gw.Document) { PlaceLabelsWith(d, Options{}) }
 // label, where neither crosses anything; and the annotation drawn under
 // a name outside its shape (gw.LabelBelow) is kept clear as the name
 // is. Nothing else of opts is read: the texts are measured at the
-// default character width and font size.
+// default character width and font size. Texts clear where they are stay
+// there, so a host that is given other annotations calls it again, and
+// only what the new ones are drawn over moves.
 func PlaceLabelsWith(d *gw.Document, opts Options) {
 	if d.EdgeSlots() > PlaceEdges {
 		return
@@ -78,10 +81,10 @@ func PlaceLabelsWith(d *gw.Document, opts Options) {
 func textCrossings(d *gw.Document, e gw.EdgeIndex, opts *Options, w *way, mid gw.Point) int {
 	n := 0
 	if d.EdgeLabelRunes(e) > 0 {
-		n = crossings(d, e, opts, drawnLabel(d, e, w, mid))
+		n = crossings(d, e, opts, drawnLabel(d, e, w, mid), 1)
 	}
 	if note := noteOf(opts.EdgeNotes, int(e)).Text; note != "" {
-		n += crossings(d, e, opts, edgeNoteBox(w, mid, note))
+		n += crossings(d, e, opts, edgeNoteBox(w, mid, note), placeVertex)
 	}
 	return n
 }
@@ -160,10 +163,11 @@ func middleT(f frame, bends gw.PointList) float64 {
 }
 
 // crossings counts what box crosses: the routes but edge e's own, the
-// other edges' labels where they now are and their annotations in opts,
-// the vertices (vertexCrossings), and their names outside their shapes
+// other edges' labels where they now are, each for label, their
+// annotations in opts, each for placeVertex, the vertices
+// (vertexCrossings), and their names outside their shapes
 // (nameCrossings).
-func crossings(d *gw.Document, e gw.EdgeIndex, opts *Options, box gw.Viewport) int {
+func crossings(d *gw.Document, e gw.EdgeIndex, opts *Options, box gw.Viewport, label int) int {
 	n := 0
 	for i := range d.VertexSlots() {
 		n += vertexCrossings(d, d.Vertex(gw.VertexIndex(i)), box) //nolint:gosec // bounded by the capacity
@@ -178,11 +182,11 @@ func crossings(d *gw.Document, e gw.EdgeIndex, opts *Options, box gw.Viewport) i
 		route := w.route
 		if d.EdgeLabelRunes(o) > 0 {
 			if boxesMeet(box, drawnLabel(d, o, &w, w.middle(route))) {
-				n++
+				n += label
 			}
 		}
 		if note := noteOf(opts.EdgeNotes, i).Text; note != "" && boxesMeet(box, edgeNoteBox(&w, w.middle(route), note)) {
-			n++
+			n += placeVertex
 		}
 		if w.crosses(route, box) {
 			n++

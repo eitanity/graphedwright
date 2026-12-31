@@ -5,12 +5,16 @@ import (
 	"encoding/xml"
 	"errors"
 	"flag"
+	"fmt"
 	"io"
 	"math"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"code.eitanity.com/graphedwright/chart"
 )
@@ -680,6 +684,121 @@ func TestStylesheet(t *testing.T) {
 	for _, c := range []string{".gw-chart", ".s1", ".s2", ".band", ".line", ".ramp-6", ".on-dark", ".low", ".high", ".hit", ".mark-leader", ".minor", ".ref", ".key", ".gw-chart-table"} {
 		if !strings.Contains(chart.Stylesheet, c) {
 			t.Errorf("the stylesheet has no %s", c)
+		}
+	}
+}
+
+// rowLabels are the texts of a tornado's row labels, top to bottom, each
+// line of one its own string, and the x its first text ends at.
+func rowLabels(t *testing.T, svg string) (labels [][]string, x float64) {
+	t.Helper()
+	for _, m := range regexp.MustCompile(`<text class="row-label" x="([^"]*)"[^>]*>(.*?)</text>`).FindAllStringSubmatch(svg, -1) {
+		var lines []string
+		for _, s := range regexp.MustCompile(`<tspan[^>]*>([^<]*)</tspan>`).FindAllStringSubmatch(m[2], -1) {
+			lines = append(lines, s[1])
+		}
+		if lines == nil {
+			lines = []string{m[2]}
+		}
+		labels = append(labels, lines)
+		var err error
+		if x, err = strconv.ParseFloat(m[1], 64); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return labels, x
+}
+
+// TestTornadoLabelsWhole: every row's label is written whole, on lines
+// that fit the column, those that share a long start told apart: two
+// lines, the column widened for them, where the bars keep their least
+// width; more where they would not; a word longer than a line broken.
+// The rows do not overlap, and the drawing holds them.
+func TestTornadoLabelsWhole(t *testing.T) {
+	r := newRenderer(t)
+	const long = "Fault check to major repair: "
+	word := strings.Repeat("w", 70)
+	for _, c := range []struct {
+		name   string
+		labels []string
+		lines  []int
+	}{
+		{"two that share a start", []string{long + "processing time", long + "probability", "Wear trip: frequency"}, []int{2, 2, 1}},
+		{"many lines", []string{strings.Repeat("a cause and its effect, ", 8) + "last", "short"}, []int{0, 1}},
+		{"a long word", []string{word, "short"}, []int{0, 1}},
+		{"runes of several bytes", []string{strings.Repeat("é", 25) + " " + strings.Repeat("ü", 25)}, []int{2}},
+	} {
+		tr := chart.Tornado{Title: "t", Base: 5, Format: chart.Format{Digits: 2}}
+		for i, l := range c.labels {
+			tr.Rows = append(tr.Rows, chart.TornadoRow{Label: l, Low: float64(i), High: float64(10 - i)}) // widest first
+		}
+		var b strings.Builder
+		if err := r.Tornado(&b, tr); err != nil {
+			t.Fatal(err)
+		}
+		got, x := rowLabels(t, b.String())
+		if len(got) != len(c.labels) || strings.Contains(b.String(), "…") {
+			t.Fatalf("%s: %d labels, want %d, none cut:\n%s", c.name, len(got), len(c.labels), b.String())
+		}
+		for i, lines := range got {
+			whole := func(s string) string { return strings.ReplaceAll(s, " ", "") }
+			if whole(strings.Join(lines, "")) != whole(c.labels[i]) || c.lines[i] > 0 && len(lines) != c.lines[i] {
+				t.Errorf("%s: %q drawn as %q, want it whole on %d lines", c.name, c.labels[i], lines, c.lines[i])
+			}
+			for _, l := range lines {
+				if w := float64(utf8.RuneCountInString(l)) * 7 * 11 / 12; w > x {
+					t.Errorf("%s: the line %q, %v wide, does not fit the column, which ends at %v", c.name, l, w, x)
+				}
+			}
+		}
+		tornadoRoom(t, c.name, b.String())
+	}
+}
+
+// tornadoRoom checks that a tornado's texts and bars are inside it, each
+// line of the labels a line below the last, and that the widest row's
+// bars, from the chart's least to its greatest value, are the least width
+// or more.
+func tornadoRoom(t *testing.T, name, svg string) {
+	t.Helper()
+	var w, h float64
+	if _, err := fmt.Sscanf(regexp.MustCompile(`viewBox="0 0 [^"]*"`).FindString(svg), `viewBox="0 0 %g %g"`, &w, &h); err != nil {
+		t.Fatal(err)
+	}
+	last := 0.0
+	for _, m := range regexp.MustCompile(`<t(?:span|ext class="row-label") x="[^"]*" y="([^"]*)"[^>]*>[^<]`).FindAllStringSubmatch(svg, -1) {
+		y, err := strconv.ParseFloat(m[1], 64)
+		if err != nil || y < last+12 || y > h {
+			t.Errorf("%s: a line of a label at %s after one at %v, the chart %v high", name, m[1], last, h)
+		}
+		last = y
+	}
+	bars := 0.0
+	for _, m := range regexp.MustCompile(`<rect class="bar [^"]*" x="[^"]*" y="[^"]*" width="([^"]*)"`).FindAllStringSubmatch(svg, 2) {
+		x, err := strconv.ParseFloat(m[1], 64)
+		if err != nil {
+			t.Fatal(err)
+		}
+		bars += x
+	}
+	if bars < 119 {
+		t.Errorf("%s: the widest row's bars are %v wide, want 120 at least", name, bars)
+	}
+}
+
+// TestTornadoShortLabelsUnchanged: labels that fit the column at 35% of
+// the width, the longest of 19 characters, are drawn on one line each,
+// the column no wider than the longest needs, and the rows 22 apart.
+func TestTornadoShortLabelsUnchanged(t *testing.T) {
+	r := newRenderer(t)
+	for _, n := range []int{1, 7, 12, 19} {
+		tr := chart.Tornado{Base: 1, Rows: []chart.TornadoRow{{Label: strings.Repeat("m", n), High: 2}, {Label: "x", High: 1}}}
+		var b strings.Builder
+		if err := r.Tornado(&b, tr); err != nil {
+			t.Fatal(err)
+		}
+		if _, x := rowLabels(t, b.String()); math.Abs(x-(float64(n)*7*11/12+4)) > 0.01 || strings.Contains(b.String(), "<tspan") || !strings.Contains(b.String(), `viewBox="0 0 400 72"`) {
+			t.Errorf("%d characters: the labels end at %v:\n%s", n, x, b.String())
 		}
 	}
 }

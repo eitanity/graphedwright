@@ -196,7 +196,8 @@ edge's annotation is then kept clear as its label is, and both stay off
 the annotation under a name drawn outside its shape. Give the layout
 the vertices' annotations too, so that it keeps room for those drawn
 beside their shapes. The browser binding does both with the annotations
-the handle has:
+the handle has. Placed again with other annotations, only the texts that
+are over something move:
 
 ```go
 res, err := l.Run(d, layout.Options{All: true, VertexNotes: svg.NoteRunes(nil, opts.VertexNotes)})

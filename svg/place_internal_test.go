@@ -3,6 +3,7 @@ package svg
 import (
 	"bytes"
 	"math"
+	"math/rand/v2"
 	"strconv"
 	"strings"
 	"testing"
@@ -269,7 +270,7 @@ func TestPlaceLabels(t *testing.T) {
 		if o := c.build(d); o != 0 {
 			e = o
 		}
-		if crossings(d, e, &Options{}, EdgeLabelBox(d, e)) != 0 {
+		if crossings(d, e, &Options{}, EdgeLabelBox(d, e), 1) != 0 {
 			t.Errorf("%s: counted", c.name)
 		}
 		PlaceLabels(d)
@@ -287,7 +288,7 @@ func TestPlaceLabels(t *testing.T) {
 	}
 	placeEdge(t, d, gw.Point{X: 215, Y: 250}, gw.Point{X: 215, Y: 700}, 0, "")
 	PlaceLabels(d)
-	if at := d.Edge(w).LabelAt(); at != 0 || crossings(d, w, &Options{}, EdgeLabelBox(d, w)) == 0 {
+	if at := d.Edge(w).LabelAt(); at != 0 || crossings(d, w, &Options{}, EdgeLabelBox(d, w), 1) == 0 {
 		t.Errorf("a label on its own last leg, crossed: moved to %v", at)
 	}
 
@@ -411,7 +412,7 @@ func TestPlaceLabelsContainers(t *testing.T) {
 		{"over the title", gw.Viewport{X: title.X + 2, Y: title.Y + 4, W: 10, H: 10}, placeVertex},
 		{"right of the title", gw.Viewport{X: title.X + title.W + 1, Y: title.Y + 4, W: 10, H: 10}, 0},
 	} {
-		if n := crossings(d, e, &Options{}, c.box); n != c.want {
+		if n := crossings(d, e, &Options{}, c.box, 1); n != c.want {
 			t.Errorf("%s: %d crossings, want %d", c.name, n, c.want)
 		}
 	}
@@ -421,12 +422,12 @@ func TestPlaceLabelsContainers(t *testing.T) {
 	// padding right of the band is clear of a title too long for it.
 	kd, kz, ke := keywordZoneDoc(t, gw.Point{X: 200, Y: 0}, "kw", "Zone")
 	kt := titleBox(kd, kd.Vertex(kz))
-	if n := crossings(kd, ke, &Options{}, gw.Viewport{X: kt.X + 4*defaultCharWidth + 2, Y: kt.Y + 4, W: 4, H: 10}); n != placeVertex {
+	if n := crossings(kd, ke, &Options{}, gw.Viewport{X: kt.X + 4*defaultCharWidth + 2, Y: kt.Y + 4, W: 4, H: 10}, 1); n != placeVertex {
 		t.Errorf("a box in the title past its label, with a keyword: %d crossings, want %d", n, placeVertex)
 	}
 	ld, lz, le := keywordZoneDoc(t, gw.Point{X: 200, Y: 0}, "", "A title far longer than the zone")
 	lb := vertexBox(ld.Vertex(lz))
-	if n := crossings(ld, le, &Options{}, gw.Viewport{X: lb.X + lb.W - 7, Y: lb.Y + 4, W: 4, H: 10}); n != 0 {
+	if n := crossings(ld, le, &Options{}, gw.Viewport{X: lb.X + lb.W - 7, Y: lb.Y + 4, W: 4, H: 10}, 1); n != 0 {
 		t.Errorf("a box right of the band under a long title: %d crossings, want 0", n)
 	}
 
@@ -437,4 +438,108 @@ func TestPlaceLabelsContainers(t *testing.T) {
 	if b, side, turned := edgeLabelBox(d, e); acrossSide(drawnBox(d, e, b, side, turned), zb) {
 		t.Errorf("placed at %v, the label is across the side: %+v, zone %+v", d.Edge(e).LabelAt(), drawnBox(d, e, b, side, turned), zb)
 	}
+}
+
+// TestPlacedClearOfAnnotations: an edge's label placed with no
+// annotations, over that of another edge out of the same vertex once it
+// is drawn, moves off it when placed again with them, and rather over a
+// line than over the annotation where no place is clear; a label the
+// annotations are not drawn over stays where it was.
+func TestPlacedClearOfAnnotations(t *testing.T) {
+	moved := 0
+	for _, dy := range []float64{26, 30, 34, 38, 42} {
+		d, e := placeDoc(t, false, gw.Caps{})
+		up := placeEdge(t, d, gw.Point{X: 0, Y: -dy}, gw.Point{X: 300, Y: -dy}, 0, "")
+		far := placeEdge(t, d, gw.Point{X: 0, Y: 300}, gw.Point{X: 300, Y: 300}, 0, "far off")
+		notes := make([]Annotation, d.EdgeSlots())
+		notes[up].Text = "10%"
+		over := func() bool {
+			w, o := wayOf(d, e), wayOf(d, up)
+			return boxesMeet(drawnLabel(d, e, &w, w.middle(w.route)), edgeNoteBox(&o, o.middle(o.route), "10%"))
+		}
+		PlaceLabels(d)
+		was, before := over(), d.Edge(e).LabelAt()
+		PlaceLabelsWith(d, Options{EdgeNotes: notes})
+		if over() || d.Edge(far).LabelAt() != 0 || !was && d.Edge(e).LabelAt() != before {
+			t.Errorf("%v apart: over the annotation %v then %v, the label at %v, the far one at %v", dy, was, over(), d.Edge(e).LabelAt(), d.Edge(far).LabelAt())
+		}
+		if was {
+			moved++
+		}
+	}
+	if moved == 0 {
+		t.Error("no label was over the annotation, which this test is for")
+	}
+
+	// Lines all along but where the annotation is.
+	d, e := placeDoc(t, false, gw.Caps{}, 30, 45, 60, 75, 90, 105, 195, 210, 225, 240, 255, 270)
+	up := placeEdge(t, d, gw.Point{X: 0, Y: -30}, gw.Point{X: 300, Y: -30}, 0, "")
+	down := placeEdge(t, d, gw.Point{X: 0, Y: 12}, gw.Point{X: 300, Y: 12}, 0, "")
+	notes := make([]Annotation, d.EdgeSlots())
+	notes[up].Text = "10%"
+	PlaceLabelsWith(d, Options{EdgeNotes: notes})
+	w, o := wayOf(d, e), wayOf(d, up)
+	if box := drawnLabel(d, e, &w, w.middle(w.route)); boxesMeet(box, edgeNoteBox(&o, o.middle(o.route), "10%")) || crossings(d, e, &Options{}, box, 1) == 0 {
+		t.Errorf("with no clear place the label is at %v, %+v; want it over a line, not the annotation; the line below is edge %d", d.Edge(e).LabelAt(), box, down)
+	}
+}
+
+// TestAnnotatedFansClear: left to right, in random fans laid out and
+// placed with no annotations, then placed again with one on each edge, no
+// label is over an annotation, and a label that was over none, nor had
+// its own over anything, has not moved.
+func TestAnnotatedFansClear(t *testing.T) {
+	over, was := 0, 0
+	for seed := range uint64(150) {
+		r := rand.New(rand.NewPCG(seed, 3)) //nolint:gosec // the same fans each time
+		s := flankSchema()
+		d, err := makeDoc(s, gw.Caps{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		d.SetFlow(gw.LeftToRight)
+		n := 2 + r.IntN(4)
+		for i := range n + 1 {
+			apply(t, d, gw.Command{Op: gw.AddVertex, Text: "step " + strconv.Itoa(i)})
+		}
+		for i := range n {
+			apply(t, d, gw.Command{Op: gw.AddEdge, From: 0, To: gw.VertexIndex(i + 1), FromPort: gw.None, ToPort: gw.None, Text: "probability and processing"[:4+r.IntN(22)]}) //nolint:gosec // a few
+		}
+		layOut(t, d, nil)
+		PlaceLabels(d)
+		notes := make([]Annotation, d.EdgeSlots())
+		for i := range notes {
+			notes[i].Text = "12.5%"[:1+r.IntN(5)]
+		}
+		was += overNotes(d, notes)
+		var at [8]float64
+		var clear [8]bool
+		for i := range d.EdgeSlots() {
+			e := gw.EdgeIndex(i) //nolint:gosec // a few
+			w := wayOf(d, e)
+			at[i], clear[i] = d.Edge(e).LabelAt(), textCrossings(d, e, &Options{EdgeNotes: notes}, &w, w.middle(w.route)) == 0
+		}
+		PlaceLabelsWith(d, Options{EdgeNotes: notes})
+		over += overNotes(d, notes)
+		if clear[0] && d.Edge(0).LabelAt() != at[0] { // the first placed, as the rest have moved after
+			t.Errorf("fan %d: a label clear at %v moved to %v", seed, at[0], d.Edge(0).LabelAt())
+		}
+	}
+	if was == 0 || over != 0 {
+		t.Errorf("labels over an annotation: %d placed without them, %d with; want some and none", was, over)
+	}
+}
+
+// overNotes counts the labels drawn over another edge's annotation.
+func overNotes(d *gw.Document, notes []Annotation) int {
+	n := 0
+	for i := range d.EdgeSlots() {
+		for j := range d.EdgeSlots() {
+			w, o := wayOf(d, gw.EdgeIndex(i)), wayOf(d, gw.EdgeIndex(j))                                                                       //nolint:gosec // a few
+			if i != j && boxesMeet(drawnLabel(d, gw.EdgeIndex(i), &w, w.middle(w.route)), edgeNoteBox(&o, o.middle(o.route), notes[j].Text)) { //nolint:gosec // a few
+				n++
+			}
+		}
+	}
+	return n
 }

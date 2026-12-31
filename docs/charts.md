@@ -32,7 +32,7 @@ version.
 | `Plot` | `PlotTable` | series of points on two axes, linear, log or symmetric log, each a line, dots or both, with an optional band, labelled marks and reference lines |
 | `Bars` | `BarsTable` | a value per label in one or two series, as given or largest first, with an optional "others" row |
 | `Histogram` | `HistogramTable` | counts in bins between rising edges, on linear or symmetric log axes |
-| `Tornado` | `TornadoTable` | each input's outcome at its low and its high setting, against a base, widest at the top |
+| `Tornado` | `TornadoTable` | each input's outcome at its low and its high setting, against a base, widest at the top. A long label is wrapped, and the labels' column widened for it while the bars keep 120 of the 400 units, so every label is drawn whole |
 | `Heat` | `HeatTable` | a cell per row and column, shaded from 0 to the largest |
 
 A plot covers several familiar charts:
