@@ -361,3 +361,52 @@ func TestLabelBeside(t *testing.T) {
 		t.Errorf("top to bottom: beside %v %v %v, out of range %v %v", d.LabelBeside(0), d.LabelBeside(1), d.LabelBeside(2), d.LabelBeside(gw.None), d.LabelBeside(99))
 	}
 }
+
+// TestLabelBesideExit: a line to a vertex's middle from down or up to the
+// right that would pass through the texts beside it goes to the middle
+// of its foot or its top; one steep enough to clear them, one from the
+// left, one from no higher or lower than the shape, and any left to right
+// or to a shape with its name in it, goes toward its middle.
+func TestLabelBesideExit(t *testing.T) {
+	def := tabbed()
+	def.Box, def.Margins, def.Label = gw.Size{W: 36, H: 36}, [4]float64{}, gw.LabelBelow
+	def.Paths = []gw.ShapePath{{D: "M 0 0 H 36 V 36 H 0 Z"}}
+	s := shaped(def)
+	s.VertexKinds[0].Size, s.VertexKinds[0].Keyword = def.Box, "event"
+	s.VertexKinds = append(s.VertexKinds, gw.VertexKind{Name: "box", Shape: gw.Rect, Size: def.Box})
+	k, err := gw.Compile(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := gw.New(k, gw.Caps{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for kind := range gw.KindIndex(2) {
+		if _, err := d.Apply(gw.Command{Op: gw.AddVertex, Kind: kind, Text: "a name"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d.SetFlow(gw.TopToBottom)
+	// The texts are three lines, 48 high, starting 24 from the middle.
+	if h := d.LabelBesideHeight(0); h != 48 {
+		t.Fatalf("the texts beside are %v high, want 48", h)
+	}
+	for _, c := range []struct {
+		v      gw.VertexIndex
+		dx, dy float64
+		want   int
+	}{
+		{0, 200, 100, 1}, {0, 200, -100, -1}, {0, 100, 100, 0}, {0, 101, 100, 1},
+		{0, -200, 100, 0}, {0, 0, 100, 0}, {0, 20, 19, 0}, {0, 200, 18, 0}, {0, 200, 0, 0},
+		{1, 200, 100, 0}, {gw.None, 200, 100, 0}, {99, 200, 100, 0},
+	} {
+		if got := d.LabelBesideExit(c.v, c.dx, c.dy); got != c.want {
+			t.Errorf("vertex %d, a line from (%v, %v): %d, want %d", c.v, c.dx, c.dy, got, c.want)
+		}
+	}
+	d.SetFlow(gw.LeftToRight)
+	if h, side := d.LabelBesideHeight(0), d.LabelBesideExit(0, 200, 100); h != 0 || side != 0 {
+		t.Errorf("left to right: %v high, side %d, want neither", h, side)
+	}
+}

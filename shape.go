@@ -647,6 +647,51 @@ func (d *Document) LabelBeside(v VertexIndex) bool {
 	return d.kinds.vertex[kind].Shape >= Provided && d.kinds.LabelBelow(kind)
 }
 
+// LabelBesideHeight is the height kept for the texts drawn beside vertex
+// v (LabelBeside), centred on its middle: its label's lines, its kind's
+// keyword over them and a line for its annotation under them, whether it
+// is drawn with one or not, as an annotation comes and goes without a
+// layout; 0 for a vertex that has none there.
+func (d *Document) LabelBesideHeight(v VertexIndex) float64 {
+	if !d.LabelBeside(v) {
+		return 0
+	}
+	lines := 2.0
+	if d.kinds.vertex[d.vertices[v].Kind].Keyword != "" {
+		lines++
+	}
+	return float64(lines*labelBesideLine) + MoreLines(d.VertexLabelLines(v))
+}
+
+// labelBesideLine is the height kept for a line of the texts beside a
+// shape: a line of text, and room.
+const labelBesideLine = 16
+
+// LabelBesideExit is the side of vertex v that a straight edge between
+// it and the point dx across and dy down from its middle is drawn to: 1
+// for the middle of its foot and -1 for the middle of its top, where the
+// line to its middle would pass through the texts beside it
+// (LabelBesideHeight), and 0 where it passes clear of them, or v has
+// none, and the edge is drawn to where that line meets the outline. A
+// point no further up or down than the shape itself is reached past the
+// texts by neither, and is 0 too.
+func (d *Document) LabelBesideExit(v VertexIndex, dx, dy float64) int {
+	high := d.LabelBesideHeight(v)
+	if high == 0 {
+		return 0
+	}
+	size := d.vertices[v].Size
+	off := float64(size.W/2) + LabelBesideGap
+	up := math.Abs(dy)
+	if dx <= off || up <= size.H/2 || float64(up*off) >= float64(high/2*dx) {
+		return 0
+	}
+	if dy < 0 {
+		return -1
+	}
+	return 1
+}
+
 // Turned reports whether a vertex is drawn turned: its kind's shape
 // turns with the flow, and the flow is top to bottom. Its size is then
 // its kind's with the width and height swapped, and its ports' sides

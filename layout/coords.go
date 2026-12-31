@@ -22,6 +22,9 @@ import (
 // (flankRoom).
 func (l *Layouter) coordinates(d *gw.Document, opts Options) {
 	l.flankNames(d)
+	for i := range 2 * l.edges {
+		l.zAt[i] = math.NaN() // no uprights yet (shallowEnds)
+	}
 	l.place(d, opts)
 	if l.down && l.flankRoom(d, opts) {
 		l.place(d, opts)

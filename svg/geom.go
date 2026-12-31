@@ -81,12 +81,12 @@ func sidePoint(pos gw.Point, size gw.Size, side gw.Side, k, n int) gw.Point {
 // ends are the points an edge leaves from and arrives at: its ports, or
 // without them, for a straight edge, where the line towards the other
 // end, or towards the nearest of the points it passes through, leaves
-// each shape, and for a curve or an elbow the right and left edge
-// centres, or the bottom and top in a top-to-bottom flow, the way the
-// layers run; for a backward edge, the left and right, or the top and
-// bottom. Where more than one edge is drawn to one side, each end is
-// moved along it by its offset (gw.Document.EndOffset) and in to the
-// shape's outline.
+// each shape, clear of the texts beside it (besideExit), and for a curve
+// or an elbow the right and left edge centres, or the bottom and top in
+// a top-to-bottom flow, the way the layers run; for a backward edge, the
+// left and right, or the top and bottom. Where more than one edge is
+// drawn to one side, each end is moved along it by its offset
+// (gw.Document.EndOffset) and in to the shape's outline.
 func ends(d *gw.Document, i gw.EdgeIndex, through gw.PointList) (a, b gw.Point) {
 	e := shownEdge(d, i)
 	from, to := d.Vertex(e.From()), d.Vertex(e.To())
@@ -104,10 +104,10 @@ func ends(d *gw.Document, i gw.EdgeIndex, through gw.PointList) (a, b gw.Point) 
 		}
 		ca, cb := a, b
 		if e.FromPort() == gw.None {
-			ca = vertexClip(d, from, ta)
+			ca = besideExit(d, e, e.From(), ta)
 		}
 		if e.ToPort() == gw.None {
-			cb = vertexClip(d, to, tb)
+			cb = besideExit(d, e, e.To(), tb)
 		}
 		return ca, cb
 	}
@@ -133,6 +133,22 @@ func ends(d *gw.Document, i gw.EdgeIndex, through gw.PointList) (a, b gw.Point) 
 		b = spread(d, to, gw.Point{X: to.Pos().X - toW, Y: to.Pos().Y + d.EndOffset(i, true)}, down)
 	}
 	return enclosedEnds(d, e, through, a, b, down)
+}
+
+// besideExit is where a straight edge between vertex i and p is drawn
+// from: where the line from its middle leaves its shape, or where that
+// line would pass through the texts beside the shape, the middle of its
+// foot or its top (gw.Document.LabelBesideExit). An edge between a
+// container and what it holds comes in from the container's side, not
+// from its middle, and keeps to the outline.
+func besideExit(d *gw.Document, e shown, i gw.VertexIndex, p gw.Point) gw.Point {
+	v := d.Vertex(i)
+	c := v.Pos()
+	side := d.LabelBesideExit(i, p.X-c.X, p.Y-c.Y)
+	if side == 0 || d.Enclosing(e.From(), e.To()) != 0 {
+		return vertexClip(d, v, p)
+	}
+	return spread(d, v, gw.Point{X: c.X, Y: c.Y + float64(float64(side)*v.Size().H/2)}, true)
 }
 
 // enclosedEnds is the ends a and b of edge e through its bends, with the

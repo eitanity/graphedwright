@@ -87,7 +87,7 @@ throws. The first argument of every call after `create` is the handle
 | `export(g)` | the document as an object in the format |
 | `svg(g)` | the current drawing as SVG text, one image, as the command line writes it |
 | `setMode(g, "view" \| "edit")` | switches between viewing and editing |
-| `layout(g, {all, flow})` | lays the document out; `all` includes placed vertices, `flow` is `"left-to-right"` or `"top-to-bottom"` (the document's own if absent). Returns `{layers, crossings}` |
+| `layout(g, {all, flow})` | lays the document out; `all` includes placed vertices, `flow` is `"left-to-right"` or `"top-to-bottom"` (the document's own if absent). An annotation drawn beside its shape has room, as set by `annotate` before it. Returns `{layers, crossings}` |
 | `undo(g)`, `redo(g)` | undo or redo the last command, or the editor action it was part of, such as a drag or a nudge of several vertices; `ok` is whether there was one |
 | `properties(g)` | the one selected vertex or edge, described for a properties panel, or `null` (below) |
 | `setLabel(g, text)` | relabels the one selected vertex or edge |

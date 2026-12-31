@@ -73,7 +73,7 @@ func (l *Layouter) inside(d *gw.Document, c, m gw.VertexIndex, r run, buf []gw.P
 	if math.IsInf(near, 0) {
 		// m is first on that side, so only the members of its own layer
 		// can be in the way: come in level at m's height, from just outside.
-		return l.alongPad(d, r, cb, mb, low, g, buf)
+		return l.alongPad(d, m, r, cb, mb, low, g, buf)
 	}
 	// The run along the gap keeps five eighths of the way from m's layer
 	// to the members before it, off the middle, so that one along the
@@ -94,6 +94,7 @@ func (l *Layouter) inside(d *gw.Document, c, m gw.VertexIndex, r run, buf []gw.P
 		l.gapSide(m, low, col, cb, bandWay{by: top - g, gx: gx, last: last}, -1),
 		l.gapSide(m, low, col, cb, bandWay{by: bottom + g, gx: gx, last: last}, 1),
 	}}
+	gr.ways[1].gx = l.gapPast(m, low, mb, gr.ways[1].gx)
 	bands := [2]float64{top - g, bottom + g}
 	if math.Abs(r.fy-bands[1]) < math.Abs(r.fy-bands[0]) {
 		bands[0], bands[1] = bands[1], bands[0] // the band on the far point's side first
@@ -187,10 +188,14 @@ func (l *Layouter) straightTo(d *gw.Document, e gw.EdgeIndex, m gw.VertexIndex) 
 // at in, along the band to m's middle, and straight into m across the
 // flow, off the gap before m's layer, which the edges from the layer
 // before and their labels use. It writes two points and returns 2, or
-// 0 when no band has a clear way across to m and a clear leg in.
+// 0 when no band has a clear way across to m, off the texts beside it,
+// and a clear leg in.
 func (l *Layouter) beside(d *gw.Document, c, m gw.VertexIndex, r run, in float64, bands [2]float64, mb frameBox, buf []gw.Point) int {
 	mx := (mb.x0 + mb.x1) / 2
 	for _, by := range bands {
+		if by > mb.cy && l.besideOf(int32(m)).high > 0 {
+			continue // through the texts beside m
+		}
 		if !l.clearRun(d, c, m, mx, by, mb.cy) || !l.clearLeg(d, r.e, r.fx, r.fy, in, by) {
 			continue
 		}
@@ -236,15 +241,18 @@ func (l *Layouter) span(d *gw.Document, c, m gw.VertexIndex, mb frameBox, low bo
 // alongPad is the run to a member first on its side of its container,
 // at the member's height: two points, half the padding outside the
 // container and on its side, when the straight leg to the member would
-// cross a vertex and the leg to the first point crosses none. The last
-// leg, across the padding, is long enough for an arrowhead.
-func (l *Layouter) alongPad(d *gw.Document, r run, cb, mb frameBox, low bool, g float64, buf []gw.Point) int {
-	side, out := cb.x0, cb.x0-g
+// cross a vertex, or the texts beside the member, and the leg to the
+// first point crosses none. The last leg, across the padding, is long
+// enough for an arrowhead.
+func (l *Layouter) alongPad(d *gw.Document, m gw.VertexIndex, r run, cb, mb frameBox, low bool, g float64, buf []gw.Point) int {
+	side, out, way := cb.x0, cb.x0-g, -1.0
 	if !low {
-		side, out = cb.x1, cb.x1+g
+		side, out, way = cb.x1, cb.x1+g, 1
 	}
+	c := gw.Point{X: float64((mb.x0 + mb.x1) / 2), Y: mb.cy}
+	texts := l.besideOf(int32(m)).meets(c, gw.Point{X: r.fx, Y: r.fy}, c.Y, way, d.Route(r.e))
 	// The edge is drawn toward the member's centre.
-	if l.clearLeg(d, r.e, r.fx, r.fy, (mb.x0+mb.x1)/2, mb.cy) || !l.clearLeg(d, r.e, r.fx, r.fy, out, mb.cy) {
+	if !texts && l.clearLeg(d, r.e, r.fx, r.fy, c.X, c.Y) || !l.clearLeg(d, r.e, r.fx, r.fy, out, mb.cy) {
 		return 0
 	}
 	for k, x := range [2]float64{out, side} {

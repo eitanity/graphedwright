@@ -75,9 +75,6 @@ func (l *Layouter) legOf(i, end int) (from, to int32, ok bool) {
 // are.
 func (l *Layouter) shallowEnds(d *gw.Document, opts Options) {
 	g := opts.Grid
-	for i := range 2 * l.edges {
-		l.zAt[i] = math.NaN()
-	}
 	if l.anyPinned() {
 		return
 	}

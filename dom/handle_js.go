@@ -168,6 +168,7 @@ type Handle struct {
 	host      Host
 	notesV    []svg.Annotation
 	notesE    []svg.Annotation
+	noteRunes []int            // the length of each of notesV, for a layout (relayout)
 	selV      []gw.VertexIndex // the selection given to the host, which it may change
 	selE      []gw.EdgeIndex
 	opts      svg.Options
@@ -388,7 +389,9 @@ func (h *Handle) SetMode(m edit.Mode) error {
 }
 
 // Layout lays the document out in the flow given, as an undoable
-// Layout command, and shows the result.
+// Layout command, and shows the result. The annotations drawn beside
+// their vertices have room (layout.Options.VertexNotes): the handle's
+// own, unless the options say how long others are.
 func (h *Handle) Layout(o layout.Options, f gw.Flow) (layout.Result, error) {
 	if err := h.refuse(); err != nil {
 		return layout.Result{}, err
@@ -404,6 +407,10 @@ func (h *Handle) relayout(o layout.Options, flow string) (layout.Result, error) 
 	}
 	if _, err := h.d.Apply(gw.Command{Op: gw.Layout, Text: text, Value: flow}); err != nil {
 		return layout.Result{}, err
+	}
+	if o.VertexNotes == nil {
+		h.noteRunes = svg.NoteRunes(h.noteRunes, h.notesV)
+		o.VertexNotes = h.noteRunes
 	}
 	res, err := h.lay.Run(h.d, o)
 	if err != nil {

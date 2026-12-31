@@ -407,6 +407,10 @@ func (l *Layouter) rawRoute(d *gw.Document, o int, k int32, g float64, raw *[cro
 		n += 2
 	}
 	raw[n] = l.endAt(l.eTo[i], l.eFrom[i], route)
+	if route == gw.Straight {
+		raw[0], _ = l.leaves(d, l.eFrom[i], raw[1])
+		raw[n], _ = l.leaves(d, l.eTo[i], raw[n-1])
+	}
 	return n + 1
 }
 
@@ -426,7 +430,7 @@ func (l *Layouter) rawEnd(end, toward int32, g float64, route gw.Route, raw *[cr
 		raw[n] = gw.Point{X: x, Y: math.Round(l.y[end]/g) * g}
 		return n + 1
 	}
-	in, out, ok := l.clearance(end, toward, l.x[toward], l.y[toward], g, route)
+	in, out, ok := l.clearance(end, toward, l.x[toward], l.y[toward], g, route, true)
 	at := l.endAt(end, toward, route)
 	switch {
 	case !ok:

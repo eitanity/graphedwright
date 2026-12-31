@@ -101,6 +101,14 @@ func (l *Layouter) runPairs(d *gw.Document, i int, g float64, route gw.Route) (s
 			sIn, sOut, sOK = in, out, true
 		}
 		l.lRun[i] += 2
+		return sIn, sOut, sOK, tIn, tOut, tOK
+	}
+	switch {
+	case !ok:
+	case end == 0 && !tOK:
+		tIn, tOut, tOK = l.farClear(i, 1, out, g, route)
+	case end == 1 && !sOK:
+		sIn, sOut, sOK = l.farClear(i, 0, out, g, route)
 	}
 	return sIn, sOut, sOK, tIn, tOut, tOK
 }

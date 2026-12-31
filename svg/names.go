@@ -83,6 +83,19 @@ func vertexNoteBox(d *gw.Document, i gw.VertexIndex, text string) (gw.Viewport, 
 	return b, true
 }
 
+// NoteRunes puts in dst how many characters each of the vertices'
+// annotations has, by index, as a layout takes them to keep room for
+// one drawn beside its vertex (layout.Options.VertexNotes), and returns
+// it: dst itself where it has the room, so that a host that lays out
+// again and again keeps one.
+func NoteRunes(dst []int, notes []Annotation) []int {
+	dst = dst[:0]
+	for i := range notes {
+		dst = append(dst, runeCount(notes[i].Text))
+	}
+	return dst
+}
+
 // hitName names the vertex drawn last whose name, outside its shape,
 // holds the point.
 func hitName(d *gw.Document, p gw.Point) (Hit, bool) {

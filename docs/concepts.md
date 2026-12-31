@@ -460,8 +460,29 @@ name below (`LabelBelow`) has it beside it instead, from its right
 side, with its keyword over it and its annotation under it
 (`Document.LabelBeside`): an edge leaves such a shape below it, through
 where the name would be. The layout gives the vertex the room past its
-side for the name and the keyword, though not for the annotation, which
-it does not know. A straight edge into a member of a container
+side for the name and the keyword, and for the annotation where it is
+told how long that is (`layout.Options.VertexNotes`).
+
+An edge keeps clear of the texts beside its own ends. Its line to a box
+down and to the right would run through them, so a straight edge then
+leaves from the middle of the shape's foot, or arrives at the middle of
+its top from up and to the right, rather than where the line toward the
+shape's middle meets the outline (`Document.LabelBesideExit`); this holds
+wherever the shapes are moved. Where the texts are higher than the shape,
+as with a keyword or a name of several lines, a layout also gives an edge
+that would still pass through them a run straight along the flow past
+them. The line an annotation takes is kept clear whether or not there is
+one, so nothing moves as figures come and go. An edge that leaves below
+or to the left is drawn as it would be without a name there. Three kinds
+of edge can still pass through a text: one between a container and what
+it holds, a curved or right-angled one in a lane, and one between
+containers, past texts higher than their shape or to a vertex level with
+it. So can any edge once a vertex is moved, which drops its bends, or
+placed so that the edge has no other way: the foot and the top still
+clear texts no higher than the shape, and the next layout gives the runs
+back.
+
+A straight edge into a member of a container
 comes in from the side, along the free band and across the flow at
 the member's middle, where the members of its layer leave that clear;
 otherwise it comes along the gap before the member's layer, level with

@@ -34,12 +34,20 @@ import (
 // deep as their vertices are tall), a gap of 24 between vertices in a
 // layer, a grid of 8, and 8 crossing-reduction sweeps. All lays out
 // every vertex, placed or not.
+//
+// VertexNotes is how many characters the annotation each vertex is drawn
+// with has, by index (svg.NoteRunes), for a drawing rendered with
+// annotations: one drawn beside its vertex (gw.Document.LabelBeside) has
+// room there. It may be shorter than the document, or nil; Run reads it
+// and does not change it.
 type Options struct {
 	Pitch  float64
 	Gap    float64
 	Grid   float64
 	Sweeps int
 	All    bool
+
+	VertexNotes []int
 }
 
 func (o Options) filled() Options {
@@ -232,6 +240,10 @@ type Layouter struct {
 	rLen     []int32          // and how many there are
 	runs     [insidePts]gw.Point
 	crowd    [crowdMax]int32
+	texts    []besideTexts // the texts beside a vertex (besideexit.go)
+	viaTexts bool          // the pair of bends clearance last gave goes past the texts beside its vertex
+	textPair [2]bool       // and whether that at each end of the edge last given its pairs does (endPairs)
+	notesV   []int         // the length of each vertex's annotation, the caller's (Options.VertexNotes)
 	flank    []float64     // the room past a vertex's side across the flow, which the node after it in its layer stays clear of (flank.go)
 	fRun     []int8        // the end an edge's run beside its label is at, 1 for its source and 2 for its target, or 0 for none
 	fSeg     []int32       // the segments across a gap whose labels are being placed in a sketch
@@ -300,7 +312,7 @@ func NewBudget(caps gw.Caps, perEdge int) *Layouter {
 		zAt: make([]float64, 2*caps.Edges), zIdx: make([]int32, 2*caps.Edges), zGap: make([]int32, 2*caps.Edges), zY0: make([]float64, 2*caps.Edges), zY1: make([]float64, 2*caps.Edges), zRt: make([]int32, 2*caps.Edges), zHi: make([]bool, 2*caps.Edges),
 		lvl: make([]int32, 2*caps.Edges), spare: make([]bool, caps.Edges), sideN: make([]int32, 2*caps.Vertices), spread: make([]float64, 2*caps.Edges),
 		dt: newDetour(caps.Vertices), noteAt: make([]int32, caps.Vertices),
-		flank: make([]float64, caps.Vertices), fRun: make([]int8, caps.Edges), fSeg: make([]int32, flankMax), fN: make([]int32, flankMax), fBox: make([]gw.Viewport, flankMax),
+		texts: make([]besideTexts, caps.Vertices), flank: make([]float64, caps.Vertices), fRun: make([]int8, caps.Edges), fSeg: make([]int32, flankMax), fN: make([]int32, flankMax), fBox: make([]gw.Viewport, flankMax),
 	}
 }
 
@@ -327,6 +339,8 @@ func (l *Layouter) Run(d *gw.Document, opts Options) (Result, error) {
 	}
 	l.realN = d.VertexSlots()
 	l.down = d.Flow() == gw.TopToBottom
+	l.notesV = opts.VertexNotes
+	l.findBeside(d)
 	deepest := 0
 	for i := range d.VertexSlots() {
 		v := d.Vertex(gw.VertexIndex(i)) //nolint:gosec // bounded by the capacity
@@ -738,7 +752,7 @@ func (l *Layouter) bends(d *gw.Document, c gw.VertexIndex, ox, oy float64, opts 
 		}
 		e := d.Edge(gw.EdgeIndex(i)) //nolint:gosec // bounded by the capacity
 		src, dst := 4*crossed(d, e.From(), c), 4*crossed(d, e.To(), c)
-		sIn, sOut, sOK, tIn, tOut, tOK := l.runPairs(d, i, g, d.Kinds().Edge(e.Kind()).Route())
+		sIn, sOut, sOK, tIn, tOut, tOK := l.endBends(d, i, opts, d.Kinds().Edge(e.Kind()).Route())
 		ns, nt := 0, 0
 		if sOK {
 			ns = 2
@@ -852,15 +866,19 @@ func (l *Layouter) endPairs(i int, g float64, route gw.Route) (sIn, sOut gw.Poin
 			srcTo, dstFrom = dstFrom, srcTo
 		}
 	}
-	tIn, tOut, tOK = l.clearance(t, dstFrom, l.x[dstFrom], l.y[dstFrom], g, route)
+	sText, tText := !l.uprightAt(i, 0), !l.uprightAt(i, 1)
+	tIn, tOut, tOK = l.clearance(t, dstFrom, l.x[dstFrom], l.y[dstFrom], g, route, tText)
+	l.textPair[1] = l.viaTexts
 	sx, sy := l.x[srcTo], l.y[srcTo]
 	if tOK && l.dN[i] == 0 {
 		sx, sy = l.frameOf(tOut)
 	}
-	sIn, sOut, sOK = l.clearance(f, srcTo, sx, sy, g, route)
+	sIn, sOut, sOK = l.clearance(f, srcTo, sx, sy, g, route, sText)
+	l.textPair[0] = l.viaTexts
 	if sOK && !tOK && l.dN[i] == 0 {
 		x, y := l.frameOf(sOut)
-		tIn, tOut, tOK = l.clearance(t, dstFrom, x, y, g, route)
+		tIn, tOut, tOK = l.clearance(t, dstFrom, x, y, g, route, tText)
+		l.textPair[1] = l.viaTexts
 	}
 	return sIn, sOut, sOK, tIn, tOut, tOK
 }
@@ -878,11 +896,14 @@ func (l *Layouter) endPairs(i int, g float64, route gw.Route) (sIn, sOut gw.Poin
 // of the layer, which are stacked apart from it, and the route on from
 // the edge keeps to the room between the layers. The pair is a run as a
 // dummy's is, so a label taken from the middle pair of a route lies on
-// one. The route is taken to run to the point tx, ty in toward's layer,
-// in the frame: toward's centre, or a band edge where the route has a
-// bend. The points, the inner and the outer, are in the level's axes
-// from its origin.
-func (l *Layouter) clearance(end, toward int32, tx, ty, g float64, route gw.Route) (inner, outer gw.Point, ok bool) {
+// one. A route that would pass through the texts beside end, where texts
+// says to look, has the pair too, its run on past them if they reach
+// further (besideexit.go), which viaTexts then says. The route is taken
+// to run to the point tx, ty in toward's layer, in the frame: toward's
+// centre, or a band edge where the route has a bend. The points, the
+// inner and the outer, are in the level's axes from its origin.
+func (l *Layouter) clearance(end, toward int32, tx, ty, g float64, route gw.Route, texts bool) (inner, outer gw.Point, ok bool) {
+	l.viaTexts = false
 	k := l.layer[end]
 	if k == l.layer[toward] {
 		return gw.Point{}, gw.Point{}, false
@@ -902,7 +923,11 @@ func (l *Layouter) clearance(end, toward int32, tx, ty, g float64, route gw.Rout
 	// arrives at the furthest in, so that its run there is the shortest.
 	kt := l.layer[toward]
 	near := l.lx[kt] - float64(side*float64(l.lw[kt]/2))
-	if (edge-exit)*side <= 0 || !l.blocked(k, end, tx, ty, exit, edge, near, route) {
+	switch {
+	case texts && l.throughTexts(end, toward, tx, ty, near, side, g, route):
+		edge = l.pastTexts(end, side, edge, g)
+		l.viaTexts = true
+	case (edge-exit)*side <= 0 || !l.blocked(k, end, tx, ty, exit, edge, near, route):
 		return gw.Point{}, gw.Point{}, false
 	}
 	x, y := l.swap(float64((exit+edge)/2), l.y[end])
@@ -1014,7 +1039,7 @@ func (l *Layouter) level(d *gw.Document, opts Options, c gw.VertexIndex) (int, i
 			continue
 		}
 		n++
-		l.w[i], l.h[i] = l.swap(footWidth(d, gw.VertexIndex(i)), footHeight(d, gw.VertexIndex(i))) //nolint:gosec // bounded by the capacity
+		l.w[i], l.h[i] = l.swap(footWidth(d, gw.VertexIndex(i)), l.footHeight(d, gw.VertexIndex(i))) //nolint:gosec // bounded by the capacity
 		if l.bw[i] > 0 {
 			l.w[i], l.h[i] = l.swap(l.bw[i], l.bh[i])
 		}
@@ -1060,18 +1085,18 @@ func (l *Layouter) level(d *gw.Document, opts Options, c gw.VertexIndex) (int, i
 // that a vertex above or below in its layer clears them; or, where
 // those are drawn beside it (gw.Document.LabelBeside), as high as their
 // lines if that is more.
-func footHeight(d *gw.Document, i gw.VertexIndex) float64 {
+func (l *Layouter) footHeight(d *gw.Document, i gw.VertexIndex) float64 {
 	v := d.Vertex(i)
 	h := v.Size().H
 	kind := d.Kinds().Vertex(v.Kind())
 	if kind.Shape() < gw.Provided || !d.Kinds().LabelBelow(v.Kind()) {
 		return h
 	}
+	if d.LabelBeside(i) {
+		return math.Max(h, l.besideHeight(d, i))
+	}
 	if d.VertexLabelRunes(i) == 0 && kind.Keyword() == "" {
 		return h
-	}
-	if d.LabelBeside(i) {
-		return math.Max(h, flankNameHeight(d, i))
 	}
 	return h + float64(2*float64(labelLine+gw.MoreLines(d.VertexLabelLines(i))))
 }

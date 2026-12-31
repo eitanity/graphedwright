@@ -452,8 +452,10 @@ func (l *Layouter) find(d *gw.Document, ed gw.EdgeView, w drawn, off float64) in
 	if !l.obstacles(d, ed, s, t) {
 		return 0
 	}
+	texts := false
 	// The obstacles are those near the ends; a route found round them
-	// that meets another takes it in too, and is found again.
+	// that meets another, or the texts beside an end, takes it in too,
+	// and is found again.
 	// bound: detourRounds searches
 	for round := 0; round < detourRounds; round++ {
 		if !dt.grid(s, t) {
@@ -467,6 +469,10 @@ func (l *Layouter) find(d *gw.Document, ed gw.EdgeView, w drawn, off float64) in
 			return 0
 		}
 		u := l.missed(d, ed, m)
+		if u == gw.None && !texts && l.textObstacles(d, ed, m) {
+			texts = true
+			continue
+		}
 		if u == gw.None {
 			return l.keptIn(d, ed, m)
 		}

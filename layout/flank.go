@@ -69,34 +69,9 @@ func (l *Layouter) flankNames(d *gw.Document) {
 	}
 	for i := range l.realN {
 		if l.liveReal[i] {
-			l.flank[i] = flankName(d, gw.VertexIndex(i)) //nolint:gosec // bounded by the capacity
+			l.flank[i] = l.besideRoom(d, gw.VertexIndex(i)) //nolint:gosec // bounded by the capacity
 		}
 	}
-}
-
-// flankName is the room past the side of vertex v that its name beside
-// it takes, with its keyword: none for a vertex with neither, or whose
-// name is not drawn beside it.
-func flankName(d *gw.Document, v gw.VertexIndex) float64 {
-	if !d.LabelBeside(v) {
-		return 0
-	}
-	chars := max(d.VertexLabelRunes(v), utf8.RuneCountInString(d.Kinds().Vertex(d.Vertex(v).Kind()).Keyword()))
-	if chars == 0 {
-		return 0
-	}
-	return gw.LabelBesideGap + float64(float64(chars)*labelChar)
-}
-
-// flankNameHeight is the height the name beside vertex v takes with
-// its keyword: a line each, and one for each line of the name after
-// its first.
-func flankNameHeight(d *gw.Document, v gw.VertexIndex) float64 {
-	h := labelLine + gw.MoreLines(d.VertexLabelLines(v))
-	if d.Kinds().Vertex(d.Vertex(v).Kind()).Keyword() != "" {
-		h += labelLine
-	}
-	return h
 }
 
 // flankOf is the room past node v's side: a vertex's, and none for a
@@ -165,7 +140,7 @@ func (l *Layouter) flankGather(d *gw.Document, k int32, g float64) (n int, ok bo
 			l.bary[2*(n*crowdPts+j)], l.bary[2*(n*crowdPts+j)+1] = pts[j].X, pts[j].Y
 		}
 		if l.flankLabelled(d, o) {
-			l.clipped(i, &raw, m)
+			l.clipped(d, i, &raw, m)
 			l.fBox[n], ok = l.flankBox(d, i, flankAt(&raw, m, flankMiddle(m)), 1), true
 		}
 		n++
@@ -199,15 +174,19 @@ func (l *Layouter) flankLabelled(d *gw.Document, o int) bool {
 // clipped brings the ends of straight edge i's route, the n points raw,
 // from the middles of its vertices, where rawRoute has them, to their
 // boxes' sides, where the renderer starts and ends it.
-func (l *Layouter) clipped(i int, raw *[crowdRaw]gw.Point, n int) {
-	raw[0] = l.boxExit(l.eFrom[i], raw[1])
-	raw[n-1] = l.boxExit(l.eTo[i], raw[n-2])
+func (l *Layouter) clipped(d *gw.Document, i int, raw *[crowdRaw]gw.Point, n int) {
+	raw[0] = l.boxExit(d, l.eFrom[i], raw[1])
+	raw[n-1] = l.boxExit(d, l.eTo[i], raw[n-2])
 }
 
 // boxExit is where the line from the middle of node v to p leaves v's
-// box, or p where it does not.
-func (l *Layouter) boxExit(v int32, p gw.Point) gw.Point {
-	c := gw.Point{X: l.x[v], Y: l.y[v]}
+// box, or p where it does not; or where the edge leaves v clear of the
+// texts beside it (leaves).
+func (l *Layouter) boxExit(d *gw.Document, v int32, p gw.Point) gw.Point {
+	c, moved := l.leaves(d, v, p)
+	if moved {
+		return c
+	}
 	t := 1.0
 	if dx := math.Abs(p.X - c.X); dx > 0 {
 		t = math.Min(t, float64(l.w[v]/2)/dx)
@@ -321,7 +300,7 @@ func (l *Layouter) flankMeets(d *gw.Document, layer int32, g float64, box gw.Vie
 		if int(v) >= l.realN {
 			continue
 		}
-		if room := flankName(d, gw.VertexIndex(v)); room > 0 && boxesMeet(box, gw.Viewport{X: l.x[v] - float64(l.w[v]/2), Y: l.y[v] + float64(l.h[v]/2), W: l.w[v], H: room}) {
+		if room := l.besideRoom(d, gw.VertexIndex(v)); room > 0 && boxesMeet(box, gw.Viewport{X: l.x[v] - float64(l.w[v]/2), Y: l.y[v] + float64(l.h[v]/2), W: l.w[v], H: room}) {
 			return true
 		}
 	}
@@ -338,7 +317,7 @@ func (l *Layouter) flankMove(d *gw.Document, k int32, n, c int, g float64) bool 
 	i := int(l.segE[o])
 	var raw [crowdRaw]gw.Point
 	m := l.rawRoute(d, o, k, g, &raw)
-	l.clipped(i, &raw, m)
+	l.clipped(d, i, &raw, m)
 	t0 := flankMiddle(m)
 	// bound: flankSteps places either side of the middle
 	for step := 0; step <= flankSteps; step++ {

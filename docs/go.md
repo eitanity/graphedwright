@@ -164,6 +164,7 @@ when the layout should be undoable, and to change the flow.
 | `Grid` | 8 | the grid positions snap to |
 | `Sweeps` | 8 | the crossing-reduction passes |
 | `All` | false | lay out placed vertices too |
+| `VertexNotes` | none | how many characters the annotation drawn on each vertex has, by index, so that one drawn beside its shape has room there: `svg.NoteRunes(nil, notes)` gives them |
 
 `Result` gives the number of layers, the edge crossings left, and the
 edges taken as reversed to break cycles, so a host can mark them.
@@ -192,7 +193,15 @@ svg.PlaceLabels(d) // after each layout, or once a document is read
 A drawing rendered with annotations (`svg.Options.VertexNotes`,
 `EdgeNotes`) is placed with them, `svg.PlaceLabelsWith(d, opts)`: an
 edge's annotation is then kept clear as its label is, and both stay off
-the annotation under a name drawn outside its shape.
+the annotation under a name drawn outside its shape. Give the layout
+the vertices' annotations too, so that it keeps room for those drawn
+beside their shapes. The browser binding does both with the annotations
+the handle has:
+
+```go
+res, err := l.Run(d, layout.Options{All: true, VertexNotes: svg.NoteRunes(nil, opts.VertexNotes)})
+svg.PlaceLabelsWith(d, opts)
+```
 
 It keeps nothing and allocates nothing. Each place tried is tested
 against every other edge, so the work grows as the square of the

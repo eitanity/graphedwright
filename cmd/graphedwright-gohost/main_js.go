@@ -226,6 +226,7 @@ func run(page js.Value, r *report) {
 	noText(page, r)
 	ownPalette(page, r)
 	titles(page, r)
+	notesRoom(page, r)
 	gestures(page, r)
 }
 
