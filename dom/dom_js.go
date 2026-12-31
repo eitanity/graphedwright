@@ -570,7 +570,7 @@ func annotate(j *jsHost, args []js.Value) js.Value {
 			h.notesE[e] = note
 		}
 	}
-	h.renderAll()
+	h.noted()
 	return result(true, nil)
 }
 

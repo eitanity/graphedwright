@@ -66,6 +66,7 @@ def main():
             raise SystemExit("page: " + out["fatal"])
         check(out, native, example)
         keys_and_names(base, s)
+        double_clicks(base, s)
         print(f"smoke {toolchain}: ok")
         # The Go host: a page whose only script is the loader, and an
         # editor mounted and driven from Go, which writes its checks.
@@ -170,6 +171,54 @@ def keys_and_names(base, s):
     got = {css: named(base, s, css) for css in want}
     if got != want:
         raise SystemExit(f"the drawing as a screen reader reads it: {got}")
+
+
+def double_clicks(base, s):
+    """A real mouse's double-click on a vertex's name reaches the drawing
+    whole, each press followed by its click, whatever the host calls
+    meanwhile: Annotate, on that vertex or on others, or SetMode, to the
+    same mode or another, at a press, its release or its click; and in
+    edit mode it opens the name in the label input. The palette is not
+    shown, since the bar moves the drawing as it comes and goes, from
+    under the pointer."""
+    run(base, s, """
+      document.body.replaceChildren();
+      const el = document.createElement("div"); el.id = "dbl"; el.style.cssText = "width:600px;height:240px"; document.body.appendChild(el);
+      window.dblG = graphedwright.create(el, { schema: "basic" }).ok;
+      el.querySelector(".graphedwright-palette").style.display = "none";
+      window.dblText = { schema: "basic", vertices: [{ id: "a", kind: "box", label: "Mix", x: 0, y: 0, placed: true }, { id: "b", kind: "box", label: "Bake", x: 200, y: 0, placed: true }], edges: [{ id: "e", kind: "arrow", from: "a", to: "b" }] };
+      for (const t of ["pointerdown", "pointerup", "click", "dblclick"]) window.addEventListener(t, () => {
+        window.dblSeen.push(t);
+        if (t === window.dblAt && window.dblSeen.filter(x => x === t).length === window.dblNth) window.dblDo();
+      }, true);
+    """)
+    annotate = "graphedwright.annotate(window.dblG, %s)"
+    mode = "graphedwright.setMode(window.dblG, '%s')"
+    # The mode the double-click begins in, the annotations then, and the call.
+    calls = [(m, "{}", annotate % n) for m in ("view", "edit") for n in ("{ a: { text: '12%', class: 'hot' } }", "{ b: { text: '12%' }, e: { text: '3', weight: 2 } }")]
+    calls += [("view", "{ a: { text: '9%', class: 'cold' } }", annotate % "{}")]
+    calls += [(m, "{}", mode % n) for m in ("view", "edit") for n in ("view", "edit")]
+    failed = []
+    for start, notes, js in calls:
+        for at, nth in (("pointerdown", 1), ("pointerup", 1), ("click", 1), ("pointerdown", 2), ("pointerup", 2)):
+            run(base, s, f"""
+              document.activeElement.blur(); // ends the editing of the last
+              graphedwright.load(window.dblG, window.dblText);
+              graphedwright.setMode(window.dblG, "{start}");
+              graphedwright.annotate(window.dblG, {notes});
+              window.dblSeen = []; window.dblAt = "{at}"; window.dblNth = {nth}; window.dblDo = () => {{ {js} }};
+            """)
+            name = {"element-6066-11e4-a52e-4f735466cecf": found(base, s, "#dbl #a text.label")[0]}
+            click = [{"type": "pointerDown", "button": 0}, {"type": "pointerUp", "button": 0}]
+            call(base, "POST", s + "/actions", {"actions": [{"type": "pointer", "id": "mouse", "parameters": {"pointerType": "mouse"},
+                 "actions": [{"type": "pointerMove", "duration": 0, "origin": name, "x": 0, "y": 0}] + click + click}]})
+            call(base, "DELETE", s + "/actions")
+            shown, value, seen = run(base, s, """const i = document.querySelector("#dbl .graphedwright-label"); return [i.style.display, i.value, window.dblSeen.join(" ")]""")
+            opens = js == mode % "edit" or start == "edit" and js != mode % "view"
+            if seen != "pointerdown pointerup click pointerdown pointerup click dblclick" or (shown == "block") != opens or opens and value != "Mix":
+                failed.append(f"in {start} mode, {js} at {at} {nth}: input {shown!r} holding {value!r}, events {seen}")
+    if failed:
+        raise SystemExit(f"a double-click on a name, {len(failed)} of {5 * len(calls)}:\n" + "\n".join(failed))
 
 
 def check(out, native, example):

@@ -395,7 +395,8 @@ ch, err = e.Handle(edit.Event{Kind: edit.Key, Key: "Delete"})
 - **Properties:** `Properties()` describes the one selected element for
   a panel, and `SetLabel` and `SetAttr` change it as commands.
 - **Mode:** `SetMode(edit.View)` turns editing off; edits are then
-  refused with `edit.ErrView`.
+  refused with `edit.ErrView`. It ends the gesture under way and returns
+  the change that puts a drag back, for the host to draw.
 - **Hold:** `Hold()` stops the user's edits while the host waits on
   work of its own, ending the gesture under way and returning the
   change the drag's return made; the user's edits and gestures, but a

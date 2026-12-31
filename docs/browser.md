@@ -274,6 +274,15 @@ func main() {
   `Fit`, `Place` and `Destroy`; `Ghost` draws, and changes nothing. `Hold` and `Release` hold the editor while the
   host waits on work of its own, as `hold(g)` and `release(g)` do. `Document` and `Editor` are for reading; change
   the document through the handle, so that the drawing follows.
+- **Figures that change while the user works:** `Annotate` and `SetMode`
+  may be called at any moment, by a simulation as it runs, for one.
+  They change in the page only what is drawn otherwise, each element in
+  place, so a press, a click or a double-click under way on a name still
+  reaches it. An editor mounted with `NoPatch` draws the whole drawing
+  again instead, and a click under way can be lost, as it can when
+  `Load`, `Layout` or a change of the view does. Where the palette is
+  shown, a mode change shows or hides its bar, which moves the drawing
+  under the pointer.
 - **Showing one document after another:** `Load` of a document at the
   capacities of the one shown keeps the handle's editor, layouter and
   arrays, so nothing is allocated for the capacities. Read each into

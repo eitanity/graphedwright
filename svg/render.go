@@ -20,6 +20,14 @@ const (
 	Edit
 )
 
+// String is the mode as the drawing's data-mode has it: edit or view.
+func (m Mode) String() string {
+	if m == Edit {
+		return "edit"
+	}
+	return "view"
+}
+
 // KindClassPrefix goes before a kind's name in the class of each of its
 // elements and arrowheads. None of the renderer's own classes starts
 // with it, so a kind of any name, "port" or "overlay" among them, is
@@ -194,11 +202,7 @@ func (r *Renderer) Render(d *gw.Document, opts Options, w io.Writer) error {
 	opts = opts.filled()
 	viewBox(o, d)
 	o.Str(` class="graphedwright" data-mode="`)
-	if opts.Mode == Edit {
-		o.Str("edit")
-	} else {
-		o.Str("view")
-	}
+	o.Str(opts.Mode.String())
 	o.Byte('"')
 	documentRole(o, &opts)
 	o.Str(`><title id="`)

@@ -225,14 +225,17 @@ func (e *Editor) Mode() Mode {
 func (e *Editor) SetExpand(on bool) { e.noExpand = !on }
 
 // SetMode switches between viewing and editing, cancelling whatever
-// was in progress.
-func (e *Editor) SetMode(m Mode) {
+// was in progress. It reports what a drag's return changed, as Hold
+// does.
+func (e *Editor) SetMode(m Mode) gw.Change {
+	e.resetChange()
 	k := gesture.EvEdit
 	if m != Edit {
 		k = gesture.EvView
 	}
 	// discarded: a mode change has no refusal and changes no document.
 	_ = e.fire(gesture.Event{Kind: k}, input{})
+	return gw.Change{Vertices: e.changeV, Edges: e.changeE, Layout: e.layout}
 }
 
 // Hold holds the editor while the host waits on work of its own: a

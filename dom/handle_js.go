@@ -168,6 +168,9 @@ type Handle struct {
 	host      Host
 	notesV    []svg.Annotation
 	notesE    []svg.Annotation
+	drawnV    []svg.Annotation // the annotations as last drawn (noted)
+	drawnE    []svg.Annotation
+	morph     morpher          // draws an annotated element again in place
 	noteRunes []int            // the length of each of notesV, for a layout (relayout)
 	selV      []gw.VertexIndex // the selection given to the host, which it may change
 	selE      []gw.EdgeIndex
@@ -184,7 +187,7 @@ type Handle struct {
 	inHost    bool        // a Host method is running
 	gesturing bool        // the host was last told a gesture is under way
 	wasLocked bool        // the document was locked before it
-	redraw    bool        // a Host method annotated: redraw once the change is reported
+	redraw    bool        // a Host method annotated: show it once the change is reported
 	destroyed bool
 	// hostEvents: the host gives the handle its events (Options.HostEvents).
 	hostEvents bool
@@ -219,8 +222,7 @@ func Mount(el js.Value, d *gw.Document, opts Options, host Host) (*Handle, error
 	h.opts.Title, h.opts.Desc, h.opts.Symbols = opts.Title, opts.Desc, true
 	h.ed = edit.New(d, mode, h.grid)
 	h.ed.SetExpand(!h.noExpand)
-	h.notesV = make([]svg.Annotation, d.Caps().Vertices)
-	h.notesE = make([]svg.Annotation, d.Caps().Edges)
+	h.makeNotes(d.Caps())
 	h.selV, h.selE = make([]gw.VertexIndex, 0, d.Caps().Vertices), make([]gw.EdgeIndex, 0, d.Caps().Edges)
 	h.at = make([]gw.EdgeIndex, 0, d.Caps().Edges)
 	h.mount()
@@ -327,7 +329,7 @@ func (h *Handle) load(d *gw.Document, keep bool) error {
 		h.id = make([]byte, 0, n)
 	}
 	if c := d.Caps(); c.Vertices != len(h.notesV) || c.Edges != len(h.notesE) {
-		h.notesV, h.notesE = make([]svg.Annotation, c.Vertices), make([]svg.Annotation, c.Edges)
+		h.makeNotes(c)
 		h.selV, h.selE = make([]gw.VertexIndex, 0, c.Vertices), make([]gw.EdgeIndex, 0, c.Edges)
 		h.at = make([]gw.EdgeIndex, 0, c.Edges)
 	}
@@ -349,7 +351,10 @@ func (h *Handle) load(d *gw.Document, keep bool) error {
 // Annotate sets the figures drawn on the vertices and edges, by index,
 // replacing the last ones; either may be shorter than the document. It
 // may be called from a Host method, since it calls no host code: the
-// drawing is then redrawn once the change being reported is done.
+// drawing then shows them once the change being reported is done. Only
+// what they draw otherwise than the last is changed in the page, each
+// element in place, so that a click or a double-click under way on one
+// still reaches it.
 func (h *Handle) Annotate(vertices, edges []svg.Annotation) error {
 	if h.destroyed {
 		return ErrDestroyed
@@ -365,11 +370,13 @@ func (h *Handle) Annotate(vertices, edges []svg.Annotation) error {
 		h.redraw = true
 		return nil
 	}
-	h.renderAll()
+	h.noted()
 	return nil
 }
 
-// SetMode switches between viewing and editing, ending label editing.
+// SetMode switches between viewing and editing, ending label editing
+// and the gesture under way. Only what the mode draws, and what a drag it
+// ended had moved, is changed in the page, as with Annotate.
 func (h *Handle) SetMode(m edit.Mode) error {
 	if err := h.refuse(); err != nil {
 		return err
@@ -382,8 +389,9 @@ func (h *Handle) SetMode(m edit.Mode) error {
 		h.handle(edit.Event{Kind: edit.TextCancel})
 		h.hideInput()
 	}
-	h.ed.SetMode(m)
-	h.renderAll()
+	h.draw(h.ed.SetMode(m), true)
+	h.svgEl.Call("setAttribute", "data-mode", h.opts.Mode.String())
+	h.syncPalette()
 	h.gesture()
 	return nil
 }
@@ -569,7 +577,7 @@ func (h *Handle) handle(e edit.Event) {
 // rather than a call back in. A reaction that cannot be completed is
 // taken back with the edit, and after returns why.
 func (h *Handle) after(ch gw.Change, err error) error {
-	h.draw(ch)
+	h.draw(ch, false)
 	h.gesture()
 	if err != nil {
 		h.refused(err)
@@ -596,12 +604,12 @@ func (h *Handle) after(ch gw.Change, err error) error {
 			back = h.takeBack(errFollowErr, err)
 			break
 		}
-		h.draw(ch)
+		h.draw(ch, false)
 	}
 	h.d.EndGroup()
 	if h.redraw {
 		h.redraw = false
-		h.renderAll()
+		h.noted()
 	}
 	sv, se := h.ed.Selected(h.selV[:0], h.selE[:0])
 	// Before the host is given the selection, which it may change.
@@ -637,7 +645,7 @@ func (h *Handle) takeBack(why, cause error) error {
 	}
 	h.refused(why)
 	if ok {
-		h.draw(ch)
+		h.draw(ch, false)
 		_, _ = h.changed(ch)
 	}
 	return why
@@ -656,8 +664,9 @@ func followFor(asked int, d *gw.Document) (int, error) {
 	return asked, nil
 }
 
-// draw patches the drawing from a change, or redraws it.
-func (h *Handle) draw(ch gw.Change) {
+// draw patches the drawing from a change, with keep in place (patchOne),
+// or redraws it.
+func (h *Handle) draw(ch gw.Change, keep bool) {
 	// The selection loses what the change deleted or folded away before
 	// the overlay draws it.
 	h.ed.Settle()
@@ -665,7 +674,7 @@ func (h *Handle) draw(ch gw.Change) {
 		h.renderAll()
 		return
 	}
-	h.patchElements(ch)
+	h.patchElements(ch, keep)
 	h.renderOverlay()
 }
 

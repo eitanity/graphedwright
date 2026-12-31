@@ -566,6 +566,7 @@ func (h *Handle) renderAll() {
 	}
 	h.drawing().Set("innerHTML", h.text.of(h.buf.Bytes()))
 	h.svgEl = h.drawing().Call("querySelector", "svg")
+	h.keepNotes()
 	h.syncPalette()
 }
 
@@ -586,25 +587,27 @@ func (h *Handle) renderOverlay() {
 
 // patchElements replaces, removes or appends the elements a change
 // names, by id, and the edges at each vertex it names, which are named
-// by their ends' labels, once each.
-func (h *Handle) patchElements(ch gw.Change) {
+// by their ends' labels, once each; with keep, in place (patchOne).
+func (h *Handle) patchElements(ch gw.Change, keep bool) {
 	for _, v := range ch.Vertices {
-		h.patchOne(v, gw.None)
+		h.patchOne(v, gw.None, keep)
 		for _, e := range h.d.EdgesAt(v, h.at[:0]) {
 			if !slices.Contains(ch.Edges, e) {
-				h.patchOne(gw.None, e)
+				h.patchOne(gw.None, e, keep)
 			}
 		}
 	}
 	for _, e := range ch.Edges {
-		h.patchOne(gw.None, e)
+		h.patchOne(gw.None, e, keep)
 	}
 }
 
 // patchOne puts vertex v's element, or edge e's when v is None, as drawn
 // now in place of the page's, removes the page's when it is gone, or
-// appends it to its group, a child of the SVG root, when it is new.
-func (h *Handle) patchOne(v gw.VertexIndex, e gw.EdgeIndex) {
+// appends it to its group, a child of the SVG root, when it is new. With
+// keep, the page's element stays, and in it all that is drawn as before
+// (redrawn), which takes more calls to the page than replacing it.
+func (h *Handle) patchOne(v gw.VertexIndex, e gw.EdgeIndex, keep bool) {
 	h.buf.Reset()
 	var err error
 	var live bool
@@ -626,6 +629,8 @@ func (h *Handle) patchOne(v gw.VertexIndex, e gw.EdgeIndex) {
 	case !live && el.Truthy():
 		el.Call("remove")
 	case !live:
+	case keep && h.buf.Len() > 0 && el.Truthy():
+		h.redrawn(el)
 	case el.Truthy():
 		el.Set("outerHTML", h.buf.String())
 	default:

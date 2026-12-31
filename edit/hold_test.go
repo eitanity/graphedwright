@@ -162,3 +162,26 @@ func TestAllocHold(t *testing.T) {
 		t.Errorf("%g allocations", n)
 	}
 }
+
+// TestSetModeReportsReturn: a mode change during a drag puts the vertex
+// back and reports it, with any other it moved, for the host to draw;
+// one with no drag under way reports nothing, though a change came
+// before it.
+func TestSetModeReportsReturn(t *testing.T) {
+	d, e := fixture(t, gw.Caps{})
+	a := d.VertexByID("a")
+	was := d.Vertex(a).Pos()
+	send(t, e, down(220, 100, 0), move(240, 120), move(263, 141))
+	if d.Vertex(a).Pos() == was {
+		t.Fatal("the drag moved nothing")
+	}
+	ch := e.SetMode(edit.View)
+	if len(ch.Vertices) != 1 || ch.Vertices[0] != a || d.Vertex(a).Pos() != was {
+		t.Errorf("a mode change during a drag reports %v, a at %v, want it back at %v", ch, d.Vertex(a).Pos(), was)
+	}
+	for _, m := range []edit.Mode{edit.View, edit.Edit} {
+		if ch := e.SetMode(m); len(ch.Vertices) != 0 || len(ch.Edges) != 0 || ch.Layout {
+			t.Errorf("a mode change with nothing under way reports %v", ch)
+		}
+	}
+}
