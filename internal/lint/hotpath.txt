@@ -17,6 +17,7 @@ svg/glyph.go
 svg/icon.go
 svg/iconlabel.go
 svg/label.go
+svg/pair.go
 svg/place.go
 svg/placing.go
 svg/provided.go

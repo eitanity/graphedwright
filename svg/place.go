@@ -15,9 +15,10 @@ import (
 // layout, and its hit test, finds it there without searching. A label
 // clear at its middle stays there; one clear nowhere goes where it
 // crosses fewest, if that is fewer than at its middle, a vertex, and a
-// vertex's name drawn outside its shape, and an annotation, counted as
-// placeVertex lines: a label across a line is read, one on a box or a
-// text hides it.
+// vertex's name drawn outside its shape, and another edge's label or
+// annotation, counted as placeVertex lines: a label across a line is
+// read, one on a box or a text hides it. Another label still to be
+// placed counts as one, as it is then placed off this one.
 // A lane's label, at its lane's point, and an orthogonal edge's on its
 // own last leg, are not moved.
 
@@ -34,23 +35,26 @@ const (
 	placeEnds  = 0.02
 )
 
-// placeVertex is what a vertex, or an annotation, under a label counts
-// for, in lines crossed: more than a label crosses in all but the densest drawing.
+// placeVertex is what a vertex, or a text, under a label counts for,
+// in lines crossed: more than a label crosses in all but the densest
+// drawing.
 const placeVertex = 64
 
 // PlaceEdges is the most edges a document may have for PlaceLabels to
 // place its labels. Each place a label is tried at is tested against
 // every other edge, so the work grows as the square of the edges: with
 // 128 edges, each label crossed, it takes some 150 ms natively on a
-// desktop machine, and with an annotation each some 260. Past this a document's labels stay where they are.
+// desktop machine, and with an annotation each some 260. Past this a
+// document's labels stay where they are.
 const PlaceEdges = 128
 
 // PlaceLabels moves each label of d that crosses another edge, label or
 // vertex where it is to the nearest place along its route where it
 // crosses none, in edge order, each label placed before it where it was
-// put. It keeps nothing of its own and allocates nothing. A document
-// with more than PlaceEdges edges, or locked (gw.Document.SetLabelAt),
-// is left as it is.
+// put; two edges whose texts are then over each other are placed
+// together (pair). It keeps nothing of its own and allocates nothing. A
+// document with more than PlaceEdges edges, or locked
+// (gw.Document.SetLabelAt), is left as it is.
 func PlaceLabels(d *gw.Document) { PlaceLabelsWith(d, Options{}) }
 
 // PlaceLabelsWith is PlaceLabels for a drawing rendered with the
@@ -72,19 +76,21 @@ func PlaceLabelsWith(d *gw.Document, opts Options) {
 			continue // a deleted edge's label is refused its place by SetLabelAt
 		}
 		w := wayOf(d, e)
-		move(d, e, &opts, textCrossings(d, e, &opts, &w, w.middle(w.route)))
+		move(d, e, &opts, textCrossings(d, e, gw.None, &opts, &w, w.middle(w.route)))
 	}
+	pairs(d, &opts)
 }
 
 // textCrossings is how many things the texts of edge e cross, drawn at
-// mid on its way w: its label, and its annotation in opts.
-func textCrossings(d *gw.Document, e gw.EdgeIndex, opts *Options, w *way, mid gw.Point) int {
+// mid on its way w: its label, and its annotation in opts. The texts of
+// edge but are left out.
+func textCrossings(d *gw.Document, e, but gw.EdgeIndex, opts *Options, w *way, mid gw.Point) int {
 	n := 0
 	if d.EdgeLabelRunes(e) > 0 {
-		n = crossings(d, e, opts, drawnLabel(d, e, w, mid), 1)
+		n = crossings(d, e, but, opts, drawnLabel(d, e, w, mid))
 	}
 	if note := noteOf(opts.EdgeNotes, int(e)).Text; note != "" {
-		n += crossings(d, e, opts, edgeNoteBox(w, mid, note), placeVertex)
+		n += crossings(d, e, but, opts, edgeNoteBox(w, mid, note))
 	}
 	return n
 }
@@ -129,9 +135,9 @@ func move(d *gw.Document, e gw.EdgeIndex, opts *Options, c int) {
 // crosses fewer.
 func bothSides(d *gw.Document, e gw.EdgeIndex, opts *Options, w *way, mid gw.Point) (n int, flip bool) {
 	w.flip = false
-	n = textCrossings(d, e, opts, w, mid)
+	n = textCrossings(d, e, gw.None, opts, w, mid)
 	w.flip = true
-	if o := textCrossings(d, e, opts, w, mid); o < n {
+	if o := textCrossings(d, e, gw.None, opts, w, mid); o < n {
 		return o, true
 	}
 	return n, false
@@ -163,11 +169,12 @@ func middleT(f frame, bends gw.PointList) float64 {
 }
 
 // crossings counts what box crosses: the routes but edge e's own, the
-// other edges' labels where they now are, each for label, their
-// annotations in opts, each for placeVertex, the vertices
-// (vertexCrossings), and their names outside their shapes
-// (nameCrossings).
-func crossings(d *gw.Document, e gw.EdgeIndex, opts *Options, box gw.Viewport, label int) int {
+// labels of the other edges where they now are, each for placeVertex, or
+// for one where it is yet to be placed, their annotations in opts, each
+// for placeVertex, the vertices (vertexCrossings), and their names
+// outside their shapes (nameCrossings). The texts of edge but are left
+// out, and with one given, every edge has been placed.
+func crossings(d *gw.Document, e, but gw.EdgeIndex, opts *Options, box gw.Viewport) int {
 	n := 0
 	for i := range d.VertexSlots() {
 		n += vertexCrossings(d, d.Vertex(gw.VertexIndex(i)), box) //nolint:gosec // bounded by the capacity
@@ -180,12 +187,14 @@ func crossings(d *gw.Document, e gw.EdgeIndex, opts *Options, box gw.Viewport, l
 		}
 		w := wayOf(d, o)
 		route := w.route
-		if d.EdgeLabelRunes(o) > 0 {
-			if boxesMeet(box, drawnLabel(d, o, &w, w.middle(route))) {
-				n += label
+		if o != but && d.EdgeLabelRunes(o) > 0 && boxesMeet(box, drawnLabel(d, o, &w, w.middle(route))) {
+			if o > e && but == gw.None {
+				n++ // yet to be placed
+			} else {
+				n += placeVertex
 			}
 		}
-		if note := noteOf(opts.EdgeNotes, i).Text; note != "" && boxesMeet(box, edgeNoteBox(&w, w.middle(route), note)) {
+		if note := noteOf(opts.EdgeNotes, i).Text; o != but && note != "" && boxesMeet(box, edgeNoteBox(&w, w.middle(route), note)) {
 			n += placeVertex
 		}
 		if w.crosses(route, box) {

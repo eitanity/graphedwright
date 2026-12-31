@@ -279,8 +279,8 @@ func main() {
   They change in the page only what is drawn otherwise, each element in
   place, so a press, a click or a double-click under way on a name still
   reaches it. Where an edge's label and another edge's annotation would
-  be drawn one over the other, one of them moves along its edge clear of
-  the other, once no gesture is under way. They are placed only when an
+  be drawn one over the other, one of them, or both, move along their
+  edges clear of the other, once no gesture is under way. They are placed only when an
   annotation is longer than it has been since the last `Load` or
   `Layout`, so figures that count do not make the labels jump. An editor
   mounted with `NoPatch` draws the whole drawing again instead, and a
